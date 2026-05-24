@@ -1,0 +1,43 @@
+{
+  "expo": {
+    "name": "Calm Anchor",
+    "slug": "calm-anchor",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "scheme": "calm-anchor",
+    "splash": {
+      "image": "./assets/splash.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#0e0e17"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#0e0e17"
+      },
+      "package": "com.calmanchor.app",
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.RECORD_AUDIO"
+      ]
+    },
+    "plugins": [
+      "expo-router",
+      "expo-font",
+      [
+        "expo-camera",
+        { "cameraPermission": "Calm Anchor uses your camera to detect stress signals." }
+      ],
+      [
+        "expo-av",
+        { "microphonePermission": "Calm Anchor uses your microphone for voice input." }
+      ],
+      "@react-native-voice/voice"
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}
