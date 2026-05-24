@@ -19,8 +19,7 @@ function corsHeaders() {
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders() });
 
-  const url = new URL(req.url);
-  const id = url.searchParams.get("id") ?? "";
+  const { id = "" } = await req.json().catch(() => ({}));
   const audioUrl = AUDIO_MAP[id];
 
   if (!audioUrl) {
