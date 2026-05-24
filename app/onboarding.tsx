@@ -75,7 +75,7 @@ export default function Onboarding() {
 
             {item.concerns && (
               <View style={styles.concerns}>
-                {item.concerns.map((c) => (
+                {item.concerns.map((c: { label: string; value: string }) => (
                   <TouchableOpacity
                     key={c.value}
                     style={[styles.chip, concern === c.value && styles.chipActive]}

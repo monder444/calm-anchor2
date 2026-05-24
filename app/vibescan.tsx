@@ -157,7 +157,7 @@ const styles = StyleSheet.create({
   primaryBtn: { backgroundColor: dark.primary, borderRadius: 16, paddingVertical: 14, paddingHorizontal: 36, marginBottom: 16 },
   primaryBtnText: { color: '#fff', fontWeight: '700', fontSize: 15 },
   cameraWrap: { flex: 1 },
-  cameraOverlay: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center' },
+  cameraOverlay: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
   faceFrame: {
     width: 220, height: 280, borderRadius: 110,
     borderWidth: 2, borderColor: dark.primary,
