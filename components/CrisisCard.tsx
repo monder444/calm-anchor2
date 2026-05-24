@@ -1,0 +1,78 @@
+import { View, Text, TouchableOpacity, Linking, StyleSheet } from 'react-native';
+import { dark } from '../theme/colors';
+
+interface Props {
+  onGoHome: () => void;
+}
+
+export default function CrisisCard({ onGoHome }: Props) {
+  return (
+    <View style={styles.overlay}>
+      <View style={styles.card}>
+        <Text style={styles.title}>You Matter</Text>
+        <Text style={styles.body}>
+          It sounds like you might be going through something really difficult right now.
+          Please reach out — help is available 24/7.
+        </Text>
+
+        <TouchableOpacity style={styles.primaryBtn} onPress={() => Linking.openURL('tel:988')}>
+          <Text style={styles.primaryBtnText}>Call or Text 988</Text>
+          <Text style={styles.primaryBtnSub}>Suicide & Crisis Lifeline</Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity style={styles.secondaryBtn} onPress={() => Linking.openURL('sms:741741?body=HOME')}>
+          <Text style={styles.secondaryBtnText}>Text HOME to 741741</Text>
+          <Text style={styles.secondaryBtnSub}>Crisis Text Line</Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity style={styles.homeBtn} onPress={onGoHome}>
+          <Text style={styles.homeBtnText}>Go Home</Text>
+        </TouchableOpacity>
+
+        <Text style={styles.disclaimer}>
+          This card cannot be dismissed. Please use one of the options above.
+        </Text>
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  overlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(0,0,0,0.92)',
+    zIndex: 9999,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 24,
+  },
+  card: {
+    backgroundColor: dark.card,
+    borderRadius: 24,
+    padding: 28,
+    borderWidth: 1,
+    borderColor: dark.amber,
+    width: '100%',
+    maxWidth: 360,
+  },
+  title: { fontSize: 26, fontWeight: '700', color: dark.amber, fontFamily: 'PlayfairDisplay_700Bold', marginBottom: 12 },
+  body: { fontSize: 14, color: dark.foreground, lineHeight: 22, marginBottom: 24 },
+  primaryBtn: {
+    backgroundColor: dark.amber, borderRadius: 14, paddingVertical: 14,
+    paddingHorizontal: 20, marginBottom: 12, alignItems: 'center',
+  },
+  primaryBtnText: { color: '#000', fontWeight: '700', fontSize: 16 },
+  primaryBtnSub: { color: 'rgba(0,0,0,0.6)', fontSize: 11, marginTop: 2 },
+  secondaryBtn: {
+    borderWidth: 1, borderColor: dark.amber, borderRadius: 14,
+    paddingVertical: 12, paddingHorizontal: 20, marginBottom: 12, alignItems: 'center',
+  },
+  secondaryBtnText: { color: dark.amber, fontWeight: '600', fontSize: 14 },
+  secondaryBtnSub: { color: dark.mutedForeground, fontSize: 11, marginTop: 2 },
+  homeBtn: {
+    borderWidth: 1, borderColor: dark.border, borderRadius: 14,
+    paddingVertical: 12, paddingHorizontal: 20, marginBottom: 20, alignItems: 'center',
+  },
+  homeBtnText: { color: dark.mutedForeground, fontSize: 14 },
+  disclaimer: { fontSize: 10, color: dark.mutedForeground, textAlign: 'center', lineHeight: 16 },
+});
