@@ -24,8 +24,9 @@ export default function MeditationPlayer() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const meditation = MEDITATIONS.find((m) => m.id === id);
-  const { playerState, positionMs, durationMs, load, play, pause } = useMeditationPlayer(id ?? null);
+  const { playerState, positionMs, durationMs, load, play, pause, seek } = useMeditationPlayer(id ?? null);
   const [loaded, setLoaded] = useState(false);
+  const [barWidth, setBarWidth] = useState(1);
 
   const pulse = useSharedValue(1);
 
@@ -78,12 +79,21 @@ export default function MeditationPlayer() {
         <Text style={styles.subtitle}>{meditation.subtitle}</Text>
         <Text style={styles.durationLabel}>{meditation.duration}</Text>
 
-        {/* Progress bar */}
+        {/* Progress bar (tappable to seek) */}
         {durationMs > 0 && (
           <View style={styles.progressWrap}>
-            <View style={styles.progressBar}>
+            <TouchableOpacity
+              activeOpacity={0.9}
+              onLayout={(e) => setBarWidth(e.nativeEvent.layout.width)}
+              onPress={(e) => {
+                if (durationMs > 0) {
+                  seek(Math.round((e.nativeEvent.locationX / barWidth) * durationMs));
+                }
+              }}
+              style={styles.progressBar}
+            >
               <View style={[styles.progressFill, { width: `${progress * 100}%` as any, backgroundColor: meditation.color }]} />
-            </View>
+            </TouchableOpacity>
             <View style={styles.timeRow}>
               <Text style={styles.timeText}>{formatTime(positionMs)}</Text>
               <Text style={styles.timeText}>{formatTime(durationMs)}</Text>

@@ -17,10 +17,13 @@ export interface StressClassification {
   wellnessPercentage: number;
 }
 
-export function classifyState(snapshot: BiometricSnapshot): StressClassification {
+// sensitivity 1-5: higher means lower thresholds (more sensitive to stress signals)
+export function classifyState(snapshot: BiometricSnapshot, sensitivity: 1 | 2 | 3 | 4 | 5 = 3): StressClassification {
   const { fear, tension, flatAffect, relaxed, confidence } = snapshot;
+  // Map sensitivity 1-5 to a multiplier 1.3 → 0.7 (higher sensitivity = lower threshold)
+  const mult = 1.3 - (sensitivity - 1) * 0.15;
 
-  if (fear > 0.6 || tension > 0.7) {
+  if (fear > 0.6 * mult || tension > 0.7 * mult) {
     return {
       state: 'panic',
       confidence,
@@ -29,7 +32,7 @@ export function classifyState(snapshot: BiometricSnapshot): StressClassification
     };
   }
 
-  if (fear > 0.35 || tension > 0.45) {
+  if (fear > 0.35 * mult || tension > 0.45 * mult) {
     return {
       state: 'anxiety',
       confidence,
@@ -38,7 +41,7 @@ export function classifyState(snapshot: BiometricSnapshot): StressClassification
     };
   }
 
-  if (flatAffect > 0.5 || relaxed < 0.3) {
+  if (flatAffect > 0.5 * mult || relaxed < 0.3 / mult) {
     return {
       state: 'depression',
       confidence,

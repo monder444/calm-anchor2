@@ -39,7 +39,7 @@ export default function HomeScreen() {
 
   useEffect(() => {
     if (!currentState) {
-      setCurrentState(classifyState(generateMockSnapshot()));
+      setCurrentState(classifyState(generateMockSnapshot(), sensitivity));
     }
   }, []);
 

@@ -12,7 +12,7 @@ type ScanPhase = 'idle' | 'scanning' | 'analyzing' | 'done' | 'error';
 
 export default function VibeScan() {
   const router = useRouter();
-  const { setCurrentState } = useAppState()!;
+  const { setCurrentState, sensitivity } = useAppState();
   const [permission, requestPermission] = useCameraPermissions();
   const [phase, setPhase] = useState<ScanPhase>('idle');
   const [result, setResult] = useState<StressClassification | null>(null);
@@ -54,19 +54,19 @@ export default function VibeScan() {
 
         if (resp.ok) {
           const snapshot = await resp.json();
-          classification = classifyState(snapshot);
+          classification = classifyState(snapshot, sensitivity);
         } else {
-          classification = classifyState(generateMockSnapshot());
+          classification = classifyState(generateMockSnapshot(), sensitivity);
         }
       } else {
-        classification = classifyState(generateMockSnapshot());
+        classification = classifyState(generateMockSnapshot(), sensitivity);
       }
 
       setCurrentState(classification);
       setResult(classification);
       setPhase('done');
     } catch {
-      const classification = classifyState(generateMockSnapshot());
+      const classification = classifyState(generateMockSnapshot(), sensitivity);
       setCurrentState(classification);
       setResult(classification);
       setPhase('done');
