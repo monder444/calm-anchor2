@@ -27,10 +27,10 @@ function getGreeting() {
 }
 
 const CATEGORY_CARDS = [
-  { icon: Shield,  label: 'Panic Shield',  route: '/shield',           glow: 'rgba(245,158,11,0.4)',   iconColor: '#f59e0b', bg: 'rgba(245,158,11,0.14)' },
-  { icon: Scan,    label: 'VibeScan',      route: '/vibescan',         glow: 'rgba(139,92,246,0.4)',   iconColor: '#8b5cf6', bg: 'rgba(139,92,246,0.14)' },
-  { icon: Brain,   label: 'Meditations',   route: '/meditations',      glow: 'rgba(157,78,221,0.4)',   iconColor: '#9d4edd', bg: 'rgba(157,78,221,0.14)' },
-  { icon: Heart,   label: 'Mental Health', route: '/(tabs)/therapist', glow: 'rgba(67,97,238,0.4)',    iconColor: '#4361ee', bg: 'rgba(67,97,238,0.14)' },
+  { icon: Shield,  label: 'Panic Shield',  route: '/shield',           glow: 'rgba(245,158,11,0.55)',  iconColor: '#f59e0b', bg: 'rgba(245,158,11,0.18)' },
+  { icon: Scan,    label: 'VibeScan',      route: '/vibescan',         glow: 'rgba(139,92,246,0.55)',  iconColor: '#8b5cf6', bg: 'rgba(139,92,246,0.18)' },
+  { icon: Brain,   label: 'Meditations',   route: '/meditations',      glow: 'rgba(157,78,221,0.55)',  iconColor: '#9d4edd', bg: 'rgba(157,78,221,0.18)' },
+  { icon: Heart,   label: 'Mental Health', route: '/(tabs)/therapist', glow: 'rgba(67,97,238,0.55)',   iconColor: '#4361ee', bg: 'rgba(67,97,238,0.18)' },
 ];
 
 function getSuggestions(state: string): { icon: LucideIcon; label: string; desc: string; route: string }[] {
@@ -96,9 +96,13 @@ function CategoryCard({
         activeOpacity={1}
         style={styles.catCard}
       >
-        <View style={[StyleSheet.absoluteFill, { overflow: 'hidden', borderRadius: 24 }]}>
-          <View style={[styles.catGlow, { backgroundColor: glow }]} />
-        </View>
+        {/* Bottom-fill color gradient */}
+        <LinearGradient
+          colors={['transparent', glow]}
+          start={{ x: 0.5, y: 0.1 }}
+          end={{ x: 0.5, y: 1 }}
+          style={[StyleSheet.absoluteFill, { borderRadius: 24 }]}
+        />
         <View style={[styles.catIconBox, { backgroundColor: bg }]}>
           <Icon size={32} color={iconColor} />
         </View>
@@ -311,7 +315,6 @@ function makeStyles(c: ColorScheme) {
       alignItems: 'center', justifyContent: 'center',
       gap: 14, overflow: 'hidden',
     },
-    catGlow: { position: 'absolute', bottom: -10, left: '5%', right: '5%', height: '55%', borderRadius: 100, opacity: 0.6 },
     catIconBox: { width: 68, height: 68, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
     catLabel: { fontSize: 13, fontWeight: '600', textAlign: 'center', paddingHorizontal: 8 },
 
