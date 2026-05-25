@@ -1,7 +1,7 @@
 import { View, TouchableOpacity, Text, StyleSheet } from 'react-native';
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import Animated, { useSharedValue, useAnimatedStyle, withSpring } from 'react-native-reanimated';
-import { Home, Anchor, MessageCircle, Settings } from 'lucide-react-native';
+import { Home, Anchor, MessageCircle, Zap } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColorScheme } from 'nativewind';
 import { dark, light } from '../theme/colors';
@@ -11,7 +11,7 @@ const TABS = [
   { name: 'index', label: 'Home', ghostLabel: 'Home', Icon: Home },
   { name: 'anchor', label: 'Anchor', ghostLabel: 'Tasks', Icon: Anchor },
   { name: 'therapist', label: 'Therapist', ghostLabel: 'Chat', Icon: MessageCircle },
-  { name: 'settings', label: 'Settings', ghostLabel: 'Settings', Icon: Settings },
+  { name: 'exercise', label: 'Exercise', ghostLabel: 'Wellness', Icon: Zap },
 ];
 
 export function BottomTabBar({ state, navigation }: BottomTabBarProps) {

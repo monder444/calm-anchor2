@@ -10,7 +10,7 @@ export default function TabsLayout() {
       <Tabs.Screen name="index" />
       <Tabs.Screen name="anchor" />
       <Tabs.Screen name="therapist" />
-      <Tabs.Screen name="settings" />
+      <Tabs.Screen name="exercise" />
     </Tabs>
   );
 }
