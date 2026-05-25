@@ -1,13 +1,13 @@
 import { useState, useMemo } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet } from 'react-native';
-import { useRouter } from 'expo-router';
 import Animated, { FadeInDown, useSharedValue, withRepeat, withTiming, useAnimatedStyle } from 'react-native-reanimated';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
 import {
-  Sprout, Check, Wind, Music, Sun, Droplets, Heart, Headphones,
+  Sprout, Check, Wind, Music, Sun, Droplets, Heart, Headphones, Settings,
   type LucideIcon,
 } from 'lucide-react-native';
+import { useRouter } from 'expo-router';
 import { useAppState } from '../../lib/app-state';
 import { useColors } from '../../hooks/use-colors';
 import type { ColorScheme } from '../../theme/colors';
@@ -19,7 +19,7 @@ const TASKS: { id: string; icon: LucideIcon; label: string; desc: string; nav?: 
   { id: 'sunlight',  icon: Sun,        label: '1-minute sunlight',             desc: 'Step near a window or outside' },
   { id: 'song',      icon: Music,      label: 'Listen to 1 upbeat song',       desc: 'Music can shift your energy' },
   { id: 'gratitude', icon: Heart,      label: 'Name 1 good thing today',       desc: 'Even the smallest counts' },
-  { id: 'meditate',  icon: Headphones, label: 'Listen to a Guided Meditation', desc: 'Free mindfulness audio', nav: '/meditations' },
+  { id: 'meditate',  icon: Headphones, label: 'Meditate for 10 minutes',        desc: 'Sit quietly and breathe' },
   { id: 'sprout',    icon: Sprout,     label: "Write tomorrow's 1% win",       desc: 'Plan ahead, however small' },
 ];
 
@@ -42,7 +42,6 @@ export default function AnchorScreen() {
   const styles = useMemo(() => makeStyles(c), [c]);
 
   const handleComplete = async (task: typeof TASKS[0]) => {
-    if (task.nav) { router.push(task.nav as any); return; }
     if (completedToday.has(task.id)) return;
     await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     setCompletedToday(prev => new Set([...prev, task.id]));
@@ -56,9 +55,18 @@ export default function AnchorScreen() {
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
 
         {/* Header */}
-        <Animated.View entering={FadeInDown.delay(0).duration(400)}>
-          <Text style={styles.title}>{ghostMode ? 'Daily Tasks' : 'The Anchor'}</Text>
-          <Text style={styles.subtitle}>1% Wins — small steps count</Text>
+        <Animated.View entering={FadeInDown.delay(0).duration(400)} style={styles.header}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.title}>{ghostMode ? 'Daily Tasks' : 'The Anchor'}</Text>
+            <Text style={styles.subtitle}>1% Wins — small steps count</Text>
+          </View>
+          <TouchableOpacity
+            onPress={() => router.push('/(tabs)/settings' as any)}
+            activeOpacity={0.7}
+            style={styles.settingsBtn}
+          >
+            <Settings size={20} color={c.mutedForeground} />
+          </TouchableOpacity>
         </Animated.View>
 
         {/* Growth card */}
@@ -117,8 +125,14 @@ function makeStyles(c: ColorScheme) {
     container: { flex: 1, backgroundColor: c.background },
     scroll: { paddingHorizontal: 20, paddingTop: 56, paddingBottom: 40, gap: 14 },
 
+    header: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
     title: { fontSize: 26, fontWeight: '700', color: c.foreground, fontFamily: 'PlayfairDisplay_700Bold' },
     subtitle: { fontSize: 13, color: c.mutedForeground, marginTop: 4 },
+    settingsBtn: {
+      width: 40, height: 40, borderRadius: 14,
+      backgroundColor: c.muted, borderWidth: 1, borderColor: c.border,
+      alignItems: 'center', justifyContent: 'center',
+    },
 
     growthCard: {
       flexDirection: 'row', alignItems: 'center', gap: 20,

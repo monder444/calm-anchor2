@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import {
   View, Text, ScrollView, TouchableOpacity, StyleSheet, Dimensions,
 } from 'react-native';
@@ -8,10 +8,12 @@ import Animated, {
   useAnimatedStyle,
 } from 'react-native-reanimated';
 import { LinearGradient } from 'expo-linear-gradient';
+import { useFocusEffect, useRouter } from 'expo-router';
 import * as Speech from 'expo-speech';
 import * as Haptics from 'expo-haptics';
+import { Svg, Circle, Ellipse, Path, Rect } from 'react-native-svg';
 import {
-  Zap, Activity, Wind, Waves, Volume2, VolumeX, X, ChevronRight, Check,
+  Zap, Activity, Wind, Waves, Volume2, VolumeX, X, ChevronRight, Check, Settings,
   type LucideIcon,
 } from 'lucide-react-native';
 import { AmbientOrbs } from '../../components/ui/AmbientOrbs';
@@ -55,18 +57,18 @@ const CATEGORIES = ['All', 'Breathing', 'Muscle', 'Movement', 'Body'];
 
 function boxRound(): ExerciseStep[] {
   return [
-    { text: 'Inhale... 2... 3... 4', duration: 4500, breathPhase: 'inhale', haptic: 'light' },
-    { text: 'Hold... 2... 3... 4', duration: 4500, breathPhase: 'hold' },
-    { text: 'Exhale... 2... 3... 4', duration: 4500, breathPhase: 'exhale', haptic: 'light' },
-    { text: 'Hold... 2... 3... 4', duration: 4500, breathPhase: 'hold' },
+    { text: 'Breathe in slowly through your nose', duration: 4500, breathPhase: 'inhale', haptic: 'light' },
+    { text: 'Hold your breath gently', duration: 4500, breathPhase: 'hold' },
+    { text: 'Breathe out slowly through your mouth', duration: 4500, breathPhase: 'exhale', haptic: 'light' },
+    { text: 'Hold once more', duration: 4500, breathPhase: 'hold' },
   ];
 }
 
 function round478(): ExerciseStep[] {
   return [
-    { text: 'Inhale quietly through your nose... 4...', duration: 4200, breathPhase: 'inhale', haptic: 'light' },
-    { text: "Hold... don't let any air out... 7...", duration: 7200, breathPhase: 'hold' },
-    { text: 'Exhale completely through your mouth... 8...', duration: 8200, breathPhase: 'exhale', haptic: 'light' },
+    { text: 'Breathe in quietly through your nose for four counts', duration: 4200, breathPhase: 'inhale', haptic: 'light' },
+    { text: 'Hold your breath completely for seven counts', duration: 7200, breathPhase: 'hold' },
+    { text: 'Breathe out fully through your mouth for eight counts', duration: 8200, breathPhase: 'exhale', haptic: 'light' },
   ];
 }
 
@@ -282,7 +284,9 @@ const EXERCISES: Exercise[] = [
 
 // ─── BreathingOrb ─────────────────────────────────────────────────────────────
 
-function BreathingOrb({ step, accentColor }: { step: ExerciseStep; accentColor: string }) {
+function BreathingOrb({ step, accentColor, remainingSeconds }: {
+  step: ExerciseStep; accentColor: string; remainingSeconds: number;
+}) {
   const scale = useSharedValue(1);
 
   useEffect(() => {
@@ -320,8 +324,15 @@ function BreathingOrb({ step, accentColor }: { step: ExerciseStep; accentColor: 
           width: 140, height: 140, borderRadius: 70,
           backgroundColor: `${accentColor}1a`,
           alignItems: 'center', justifyContent: 'center',
+          gap: 4,
         }}>
-          <Wind size={36} color={accentColor} />
+          <Text style={{
+            fontSize: 36, fontWeight: '700', color: accentColor,
+            fontFamily: 'PlayfairDisplay_700Bold',
+          }}>
+            {remainingSeconds}
+          </Text>
+          <Wind size={18} color={`${accentColor}99`} />
         </View>
       </Animated.View>
       {phaseLabel ? (
@@ -337,120 +348,218 @@ function BreathingOrb({ step, accentColor }: { step: ExerciseStep; accentColor: 
   );
 }
 
-// ─── BodyPartCard ─────────────────────────────────────────────────────────────
+// ─── HumanFigure ─────────────────────────────────────────────────────────────
 
-function BodyPartCard({ step, accentColor }: { step: ExerciseStep; accentColor: string }) {
+type BodyZone = 'hands' | 'arms' | 'shoulders' | 'face' | 'jaw' | 'core' | 'legs' | 'feet' | 'neck' | 'fullbody' | 'none';
+
+function getBodyZone(bodyPart?: string): BodyZone {
+  if (!bodyPart) return 'none';
+  const p = bodyPart.toLowerCase();
+  if (p.includes('full') || p.includes('whole') || p.includes('everything')) return 'fullbody';
+  if (p.includes('hand') || p.includes('finger') || p.includes('wrist')) return 'hands';
+  if (p.includes('arm') || p.includes('bicep') || p.includes('forearm') || p.includes('upper body')) return 'arms';
+  if (p.includes('shoulder')) return 'shoulders';
+  if (p.includes('face') || p.includes('eye') || p.includes('nose') || p.includes('forehead')) return 'face';
+  if (p.includes('jaw') || p.includes('mouth') || p.includes('chin') || p.includes('lip')) return 'jaw';
+  if (p.includes('neck')) return 'neck';
+  if (p.includes('core') || p.includes('abdomen') || p.includes('stomach')) return 'core';
+  if (p.includes('leg') || p.includes('thigh') || p.includes('knee')) return 'legs';
+  if (p.includes('feet') || p.includes('foot') || p.includes('toe') || p.includes('ankle') || p.includes('calf')) return 'feet';
+  return 'none';
+}
+
+function HumanFigure({ step, accentColor }: { step: ExerciseStep; accentColor: string }) {
+  const c = useColors();
+  const zone = getBodyZone(step.bodyPart);
   const isTense = step.action === 'tense';
-  const badgeScale = useSharedValue(1);
+  const isMove = step.action === 'move';
+
+  const activeColor = isTense ? '#f59e0b' : step.action === 'release' ? '#2dd4bf' : accentColor;
+  const shakeX = useSharedValue(0);
+  const pulseOpacity = useSharedValue(1);
 
   useEffect(() => {
-    if (isTense) {
-      badgeScale.value = withRepeat(
-        withSequence(withTiming(1.02, { duration: 600 }), withTiming(1.0, { duration: 600 })),
+    if (isMove) {
+      shakeX.value = withRepeat(
+        withSequence(withTiming(4, { duration: 55 }), withTiming(-4, { duration: 55 })),
         -1, false,
       );
     } else {
-      badgeScale.value = withTiming(1.0, { duration: 200 });
+      shakeX.value = withTiming(0, { duration: 200 });
     }
-  }, [isTense]);
+    if (isTense && zone !== 'none') {
+      pulseOpacity.value = withRepeat(
+        withSequence(withTiming(0.5, { duration: 450 }), withTiming(1, { duration: 450 })),
+        -1, false,
+      );
+    } else {
+      pulseOpacity.value = withTiming(1, { duration: 200 });
+    }
+  }, [zone, isTense, isMove]);
 
-  const badgeAnimStyle = useAnimatedStyle(() => ({ transform: [{ scale: badgeScale.value }] }));
+  const shakeStyle = useAnimatedStyle(() => ({ transform: [{ translateX: shakeX.value }] }));
 
-  const actionColor = isTense ? '#f59e0b' : step.action === 'release' ? '#2dd4bf' : accentColor;
-  const ActionIcon = isTense ? Zap : step.action === 'release' ? Check : Wind;
-  const actionLabel = isTense ? 'SQUEEZE' : step.action === 'release' ? 'RELEASE' : 'BREATHE';
+  const hl = (...zones: BodyZone[]) => zones.includes(zone) || zone === 'fullbody';
+
+  const sc = (...zones: BodyZone[]) => hl(...zones) ? activeColor : c.border;   // stroke color
+  const fc = (...zones: BodyZone[]) => hl(...zones) ? `${activeColor}44` : c.muted; // fill color
+  const sw = (...zones: BodyZone[]) => hl(...zones) ? 2 : 1.2;                  // stroke width
 
   return (
-    <View style={{
-      width: '100%', height: 160, borderRadius: 24,
-      backgroundColor: `${accentColor}0d`,
-      borderWidth: 1, borderColor: `${accentColor}33`,
-      padding: 20, justifyContent: 'space-between',
-    }}>
-      <Text style={{
-        fontSize: 32, fontWeight: '700', color: '#e8eaf0',
-        fontFamily: 'PlayfairDisplay_700Bold',
-      }}>
-        {step.bodyPart}
-      </Text>
-      <Animated.View style={[{
-        flexDirection: 'row', alignItems: 'center', gap: 8,
-        alignSelf: 'flex-start',
-        backgroundColor: `${actionColor}33`,
-        paddingHorizontal: 12, paddingVertical: 6, borderRadius: 10,
-      }, badgeAnimStyle]}>
-        <ActionIcon size={14} color={actionColor} />
-        <Text style={{ fontSize: 11, fontWeight: '800', color: actionColor, letterSpacing: 1.5 }}>
-          {actionLabel}
-        </Text>
+    <View style={{ alignItems: 'center' }}>
+      <Animated.View style={shakeStyle}>
+        <Svg width={90} height={175} viewBox="0 0 90 175">
+          {/* Head */}
+          <Circle cx="45" cy="16" r="14" fill={fc('face', 'jaw')} stroke={sc('face', 'jaw')} strokeWidth={sw('face', 'jaw')} />
+          {/* Eyes */}
+          <Circle cx="40" cy="14" r="2" fill={sc('face')} />
+          <Circle cx="50" cy="14" r="2" fill={sc('face')} />
+          {/* Mouth line */}
+          <Path d="M 40 21 Q 45 25 50 21" stroke={sc('face', 'jaw')} strokeWidth="1.2" fill="none" />
+
+          {/* Neck */}
+          <Rect x="42" y="29" width="6" height="9" rx="3" fill={fc('neck')} stroke={sc('neck')} strokeWidth={sw('neck')} />
+
+          {/* Shoulders bar */}
+          <Rect x="23" y="36" width="44" height="13" rx="7" fill={fc('shoulders', 'neck')} stroke={sc('shoulders', 'neck')} strokeWidth={sw('shoulders', 'neck')} />
+
+          {/* Left upper arm */}
+          <Path d="M 26 42 L 12 63" stroke={sc('arms', 'shoulders')} strokeWidth="10" strokeLinecap="round" />
+          {/* Left forearm */}
+          <Path d="M 12 63 L 6 82" stroke={sc('arms', 'hands')} strokeWidth="9" strokeLinecap="round" />
+          {/* Left hand */}
+          <Circle cx="5" cy="87" r="6" fill={fc('hands')} stroke={sc('hands')} strokeWidth={sw('hands')} />
+
+          {/* Right upper arm */}
+          <Path d="M 64 42 L 78 63" stroke={sc('arms', 'shoulders')} strokeWidth="10" strokeLinecap="round" />
+          {/* Right forearm */}
+          <Path d="M 78 63 L 84 82" stroke={sc('arms', 'hands')} strokeWidth="9" strokeLinecap="round" />
+          {/* Right hand */}
+          <Circle cx="85" cy="87" r="6" fill={fc('hands')} stroke={sc('hands')} strokeWidth={sw('hands')} />
+
+          {/* Torso */}
+          <Rect x="31" y="48" width="28" height="40" rx="9" fill={fc('core')} stroke={sc('core')} strokeWidth={sw('core')} />
+
+          {/* Left thigh */}
+          <Path d="M 39 87 L 35 118" stroke={sc('legs', 'feet')} strokeWidth="12" strokeLinecap="round" />
+          {/* Left shin */}
+          <Path d="M 35 118 L 31 150" stroke={sc('legs', 'feet')} strokeWidth="10" strokeLinecap="round" />
+          {/* Left foot */}
+          <Ellipse cx="28" cy="156" rx="12" ry="5" fill={fc('feet')} stroke={sc('feet')} strokeWidth={sw('feet')} />
+
+          {/* Right thigh */}
+          <Path d="M 51 87 L 55 118" stroke={sc('legs', 'feet')} strokeWidth="12" strokeLinecap="round" />
+          {/* Right shin */}
+          <Path d="M 55 118 L 59 150" stroke={sc('legs', 'feet')} strokeWidth="10" strokeLinecap="round" />
+          {/* Right foot */}
+          <Ellipse cx="62" cy="156" rx="12" ry="5" fill={fc('feet')} stroke={sc('feet')} strokeWidth={sw('feet')} />
+        </Svg>
       </Animated.View>
+
+      {/* Body part label + action badge */}
+      {step.bodyPart ? (
+        <View style={{ alignItems: 'center', marginTop: 10, gap: 4 }}>
+          <Text style={{ fontSize: 18, fontWeight: '700', color: c.foreground, fontFamily: 'PlayfairDisplay_700Bold', textAlign: 'center' }}>
+            {step.bodyPart.split('·')[0].trim()}
+          </Text>
+          <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
+            {isTense && (
+              <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8, backgroundColor: '#f59e0b33' }}>
+                <Text style={{ fontSize: 10, fontWeight: '800', color: '#f59e0b', letterSpacing: 1.2 }}>SQUEEZE</Text>
+              </View>
+            )}
+            {step.action === 'release' && (
+              <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8, backgroundColor: '#2dd4bf33' }}>
+                <Text style={{ fontSize: 10, fontWeight: '800', color: '#2dd4bf', letterSpacing: 1.2 }}>RELEASE</Text>
+              </View>
+            )}
+            {isMove && (
+              <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8, backgroundColor: `${accentColor}33` }}>
+                <Text style={{ fontSize: 10, fontWeight: '800', color: accentColor, letterSpacing: 1.2 }}>SHAKE</Text>
+              </View>
+            )}
+          </View>
+        </View>
+      ) : null}
     </View>
   );
 }
 
-// ─── TappingPointCard ─────────────────────────────────────────────────────────
+// ─── TappingGuide ─────────────────────────────────────────────────────────────
 
-function TappingPointCard({ step, accentColor }: { step: ExerciseStep; accentColor: string }) {
+const TAPPING_POINTS: Record<string, { x: number; y: number }> = {
+  'Crown of Head':  { x: 70,  y: 12  },
+  'Eyebrow':        { x: 44,  y: 50  },
+  'Side of Eye':    { x: 106, y: 60  },
+  'Under Eye':      { x: 88,  y: 74  },
+  'Under Nose':     { x: 70,  y: 92  },
+  'Chin':           { x: 70,  y: 110 },
+  'Collarbone':     { x: 70,  y: 153 },
+  'Karate Chop':    { x: 122, y: 148 },
+  'Under Arm':      { x: 18,  y: 148 },
+};
+
+function TappingGuide({ step, accentColor }: { step: ExerciseStep; accentColor: string }) {
   const c = useColors();
   const cardScale = useSharedValue(1);
+  const activePoint = step.bodyPart;
 
   useEffect(() => {
     cardScale.value = withRepeat(
-      withSequence(withTiming(0.97, { duration: 300 }), withTiming(1.0, { duration: 300 })),
+      withSequence(withTiming(0.97, { duration: 500 }), withTiming(1.0, { duration: 500 })),
       -1, false,
     );
-  }, []);
+  }, [activePoint]);
 
   const animStyle = useAnimatedStyle(() => ({ transform: [{ scale: cardScale.value }] }));
 
   return (
-    <Animated.View style={[{
-      width: '100%', borderRadius: 24,
-      backgroundColor: `${accentColor}0d`,
-      borderWidth: 1, borderColor: `${accentColor}33`,
-      padding: 24, alignItems: 'center', gap: 8,
-    }, animStyle]}>
-      <Text style={{
-        fontSize: 28, fontWeight: '700', color: c.foreground,
-        fontFamily: 'PlayfairDisplay_700Bold', textAlign: 'center',
-      }}>
-        {step.bodyPart ?? 'Begin'}
-      </Text>
-      <Text style={{ fontSize: 12, color: c.mutedForeground, textAlign: 'center' }}>
-        Tap firmly with two fingers
-      </Text>
-    </Animated.View>
-  );
-}
+    <View style={{ alignItems: 'center', gap: 12, width: '100%' }}>
+      <Svg width={140} height={178} viewBox="0 0 140 178">
+        {/* Face oval */}
+        <Ellipse cx="70" cy="60" rx="36" ry="46" fill={c.muted} stroke={c.border} strokeWidth="1.5" />
+        {/* Left eye */}
+        <Circle cx="54" cy="55" r="5" fill={c.background} stroke={c.border} strokeWidth="1" />
+        {/* Right eye */}
+        <Circle cx="86" cy="55" r="5" fill={c.background} stroke={c.border} strokeWidth="1" />
+        {/* Nose */}
+        <Path d="M68 70 Q70 80 72 70" stroke={c.border} strokeWidth="1" fill="none" />
+        {/* Mouth */}
+        <Path d="M61 93 Q70 100 79 93" stroke={c.border} strokeWidth="1.2" fill="none" />
+        {/* Neck */}
+        <Rect x="63" y="104" width="14" height="18" rx="4" fill={c.muted} stroke={c.border} strokeWidth="1" />
+        {/* Shoulders */}
+        <Path d="M15 142 C15 128 63 122 70 122 C77 122 125 128 125 142" stroke={c.border} strokeWidth="1.5" fill={c.muted} />
+        {/* Hand stubs (for Karate Chop + Under Arm) */}
+        <Rect x="110" y="132" width="20" height="28" rx="8" fill={c.muted} stroke={c.border} strokeWidth="1" />
+        <Rect x="10"  y="132" width="20" height="28" rx="8" fill={c.muted} stroke={c.border} strokeWidth="1" />
+        {/* All acupoints */}
+        {Object.entries(TAPPING_POINTS).map(([name, p]) => (
+          <Circle
+            key={name}
+            cx={p.x} cy={p.y}
+            r={name === activePoint ? 7 : 4}
+            fill={name === activePoint ? accentColor : `${c.mutedForeground}55`}
+          />
+        ))}
+      </Svg>
 
-// ─── MovementDisplay ──────────────────────────────────────────────────────────
-
-function MovementDisplay({ step, exercise }: { step: ExerciseStep; exercise: Exercise }) {
-  const c = useColors();
-  const translateY = useSharedValue(0);
-  const IconComp = exercise.icon;
-
-  useEffect(() => {
-    translateY.value = withRepeat(
-      withSequence(withTiming(-8, { duration: 600 }), withTiming(0, { duration: 600 })),
-      -1, true,
-    );
-  }, []);
-
-  const animStyle = useAnimatedStyle(() => ({ transform: [{ translateY: translateY.value }] }));
-
-  return (
-    <View style={{ alignItems: 'center', gap: 16 }}>
-      {step.bodyPart ? (
+      <Animated.View style={[{
+        paddingHorizontal: 18, paddingVertical: 10,
+        borderRadius: 14,
+        backgroundColor: `${accentColor}1a`,
+        borderWidth: 1, borderColor: `${accentColor}44`,
+        alignItems: 'center',
+      }, animStyle]}>
         <Text style={{
-          fontSize: 24, fontWeight: '600', color: c.foreground,
-          fontFamily: 'PlayfairDisplay_700Bold',
+          fontSize: 16, fontWeight: '700', color: c.foreground,
+          fontFamily: 'PlayfairDisplay_700Bold', textAlign: 'center',
         }}>
-          {step.bodyPart}
+          {activePoint ?? 'Begin'}
         </Text>
-      ) : null}
-      <Animated.View style={animStyle}>
-        <IconComp size={48} color={exercise.accentColor} />
+        <Text style={{ fontSize: 11, color: c.mutedForeground, marginTop: 2 }}>
+          Tap firmly with two fingers
+        </Text>
       </Animated.View>
     </View>
   );
@@ -467,11 +576,22 @@ function PlayerView({ exercise, onClose }: { exercise: Exercise; onClose: () => 
   const [stepProgress, setStepProgress] = useState(0);
 
   const stepTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const speechDelayRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const voiceMutedRef = useRef(voiceMuted);
+  const preferredVoiceRef = useRef<string | undefined>(undefined);
 
   const progressWidth = useSharedValue(0);
   const progressBarStyle = useAnimatedStyle(() => ({ width: progressWidth.value }));
+
+  useEffect(() => {
+    Speech.getAvailableVoicesAsync().then(voices => {
+      const en = voices
+        .filter(v => v.language?.startsWith('en'))
+        .sort((a, b) => (b.quality ?? 0) - (a.quality ?? 0));
+      if (en.length > 0) preferredVoiceRef.current = en[0].identifier;
+    }).catch(() => {});
+  }, []);
 
   useEffect(() => { voiceMutedRef.current = voiceMuted; }, [voiceMuted]);
 
@@ -489,9 +609,18 @@ function PlayerView({ exercise, onClose }: { exercise: Exercise; onClose: () => 
       { duration: 300 },
     );
 
-    if (!voiceMutedRef.current) {
-      Speech.speak(step.text.replace(/\n/g, ' '), { rate: 0.85, pitch: 1.0 });
-    }
+    if (speechDelayRef.current) clearTimeout(speechDelayRef.current);
+    const speechDelay = Math.min(600, step.duration * 0.2);
+    speechDelayRef.current = setTimeout(() => {
+      if (!voiceMutedRef.current) {
+        Speech.speak(step.text.replace(/\n/g, '. '), {
+          rate: 0.72,
+          pitch: 0.92,
+          language: 'en-US',
+          voice: preferredVoiceRef.current,
+        });
+      }
+    }, speechDelay);
 
     if (step.haptic === 'light') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     else if (step.haptic === 'medium') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -515,6 +644,7 @@ function PlayerView({ exercise, onClose }: { exercise: Exercise; onClose: () => 
 
     return () => {
       clearTimeout(stepTimerRef.current!);
+      clearTimeout(speechDelayRef.current!);
       clearInterval(intervalRef.current!);
       Speech.stop();
     };
@@ -522,6 +652,7 @@ function PlayerView({ exercise, onClose }: { exercise: Exercise; onClose: () => 
 
   const handleClose = () => {
     clearTimeout(stepTimerRef.current!);
+    clearTimeout(speechDelayRef.current!);
     clearInterval(intervalRef.current!);
     Speech.stop();
     onClose();
@@ -529,6 +660,7 @@ function PlayerView({ exercise, onClose }: { exercise: Exercise; onClose: () => 
 
   const handleSkip = () => {
     clearTimeout(stepTimerRef.current!);
+    clearTimeout(speechDelayRef.current!);
     clearInterval(intervalRef.current!);
     Speech.stop();
     if (stepIndex < exercise.steps.length - 1) {
@@ -598,16 +730,16 @@ function PlayerView({ exercise, onClose }: { exercise: Exercise; onClose: () => 
             {/* Main visual */}
             <View style={styles.visualArea}>
               {showBreathingOrb && (
-                <BreathingOrb key={stepIndex} step={currentStep} accentColor={exercise.accentColor} />
+                <BreathingOrb key={stepIndex} step={currentStep} accentColor={exercise.accentColor} remainingSeconds={remainingSeconds} />
               )}
               {!showBreathingOrb && showBodyPartCard && (
-                <BodyPartCard key={stepIndex} step={currentStep} accentColor={exercise.accentColor} />
+                <HumanFigure key={stepIndex} step={currentStep} accentColor={exercise.accentColor} />
               )}
               {!showBreathingOrb && !showBodyPartCard && showMovement && (
-                <MovementDisplay key={stepIndex} step={currentStep} exercise={exercise} />
+                <HumanFigure key={stepIndex} step={currentStep} accentColor={exercise.accentColor} />
               )}
               {!showBreathingOrb && !showBodyPartCard && !showMovement && showTapping && (
-                <TappingPointCard key={stepIndex} step={currentStep} accentColor={exercise.accentColor} />
+                <TappingGuide key={stepIndex} step={currentStep} accentColor={exercise.accentColor} />
               )}
               {!showBreathingOrb && !showBodyPartCard && !showMovement && !showTapping && showTimer && (
                 <View style={{ alignItems: 'center', gap: 8 }}>
@@ -724,6 +856,7 @@ function ListView({ onSelect }: { onSelect: (e: Exercise) => void }) {
   const c = useColors();
   const styles = useMemo(() => makeStyles(c), [c]);
   const { currentState } = useAppState();
+  const router = useRouter();
   const [activeCategory, setActiveCategory] = useState('All');
 
   const isHighAlert = currentState?.state === 'panic' || currentState?.state === 'anxiety';
@@ -739,9 +872,18 @@ function ListView({ onSelect }: { onSelect: (e: Exercise) => void }) {
     <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
 
       {/* Header */}
-      <Animated.View entering={FadeInDown.delay(0).duration(400)}>
-        <Text style={styles.title}>Exercise</Text>
-        <Text style={styles.subtitle}>Evidence-based techniques for anxiety, panic & depression</Text>
+      <Animated.View entering={FadeInDown.delay(0).duration(400)} style={styles.header}>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.title}>Exercise</Text>
+          <Text style={styles.subtitle}>Evidence-based techniques for anxiety, panic & depression</Text>
+        </View>
+        <TouchableOpacity
+          onPress={() => router.push('/(tabs)/settings' as any)}
+          activeOpacity={0.7}
+          style={styles.settingsBtn}
+        >
+          <Settings size={20} color={c.mutedForeground} />
+        </TouchableOpacity>
       </Animated.View>
 
       {/* Emergency banner */}
@@ -797,6 +939,15 @@ export default function ExerciseScreen() {
   const c = useColors();
   const [selectedExercise, setSelectedExercise] = useState<Exercise | null>(null);
 
+  useFocusEffect(
+    useCallback(() => {
+      return () => {
+        Speech.stop();
+        setSelectedExercise(null);
+      };
+    }, [])
+  );
+
   return (
     <View style={{ flex: 1, backgroundColor: c.background }}>
       <AmbientOrbs />
@@ -819,6 +970,12 @@ function makeStyles(c: ColorScheme) {
   return StyleSheet.create({
     scroll: { paddingHorizontal: 20, paddingTop: 56, paddingBottom: 40, gap: 14 },
 
+    header: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+    settingsBtn: {
+      width: 40, height: 40, borderRadius: 14,
+      backgroundColor: c.muted, borderWidth: 1, borderColor: c.border,
+      alignItems: 'center', justifyContent: 'center', marginTop: 2,
+    },
     title: { fontSize: 26, fontWeight: '700', color: c.foreground, fontFamily: 'PlayfairDisplay_700Bold' },
     subtitle: { fontSize: 13, color: c.mutedForeground, marginTop: 4 },
 

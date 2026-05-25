@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { View, Text, Image, ScrollView, TouchableOpacity, StyleSheet } from 'react-native';
 import { useRouter } from 'expo-router';
 import Animated, { FadeInDown } from 'react-native-reanimated';
-import { AlertTriangle, ChevronRight } from 'lucide-react-native';
+import { AlertTriangle, ChevronRight, Settings } from 'lucide-react-native';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../hooks/use-auth';
 import { THERAPISTS } from '../../lib/therapists';
@@ -47,9 +47,18 @@ export default function TherapistSelectScreen() {
       <AmbientOrbs />
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
 
-        <Animated.View entering={FadeInDown.delay(0).duration(400)}>
-          <Text style={styles.guideLabel}>Choose your guide</Text>
-          <Text style={styles.title}>AI Therapists</Text>
+        <Animated.View entering={FadeInDown.delay(0).duration(400)} style={styles.header}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.guideLabel}>Choose your guide</Text>
+            <Text style={styles.title}>AI Therapists</Text>
+          </View>
+          <TouchableOpacity
+            onPress={() => router.push('/(tabs)/settings' as any)}
+            activeOpacity={0.7}
+            style={styles.settingsBtn}
+          >
+            <Settings size={20} color={c.mutedForeground} />
+          </TouchableOpacity>
         </Animated.View>
 
         {/* Disclaimer */}
@@ -103,6 +112,12 @@ function makeStyles(c: ColorScheme) {
     container: { flex: 1, backgroundColor: c.background },
     scroll: { paddingHorizontal: 20, paddingTop: 56, paddingBottom: 32, gap: 10 },
 
+    header: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+    settingsBtn: {
+      width: 40, height: 40, borderRadius: 14,
+      backgroundColor: c.muted, borderWidth: 1, borderColor: c.border,
+      alignItems: 'center', justifyContent: 'center', marginTop: 2,
+    },
     guideLabel: { fontSize: 13, color: c.mutedForeground, fontWeight: '500' },
     title: {
       fontSize: 28, fontWeight: '700', color: c.foreground,
