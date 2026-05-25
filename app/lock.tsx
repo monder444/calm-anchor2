@@ -4,7 +4,7 @@ import Animated, {
   FadeIn, useSharedValue, withSequence, withTiming, useAnimatedStyle,
 } from 'react-native-reanimated';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Svg, Path, Circle } from 'react-native-svg';
+import StarLogo from '../components/ui/StarLogo';
 import { useColors } from '../hooks/use-colors';
 import type { ColorScheme } from '../theme/colors';
 import { AmbientOrbs } from '../components/ui/AmbientOrbs';
@@ -92,14 +92,7 @@ export default function LockScreen() {
           start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
           style={styles.logoBox}
         >
-          <Svg width={36} height={36} viewBox="0 0 64 64">
-            <Circle cx="32" cy="32" r="14" fill="rgba(167,139,250,0.18)" />
-            <Path
-              d="M 32 2 L 40 24 L 60 32 L 40 40 L 32 62 L 24 40 L 4 32 L 24 24 Z"
-              fill="#e9d5ff"
-            />
-            <Circle cx="32" cy="32" r="5" fill="#fff" />
-          </Svg>
+          <StarLogo size={44} />
         </LinearGradient>
 
         <Text style={styles.title}>Vesper</Text>

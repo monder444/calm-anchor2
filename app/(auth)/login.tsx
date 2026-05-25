@@ -5,6 +5,7 @@ import {
 } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { LinearGradient } from 'expo-linear-gradient';
+import StarLogo from '../../components/ui/StarLogo';
 import { Mail, Lock, User, ArrowRight, Eye, EyeOff } from 'lucide-react-native';
 import { useRouter } from 'expo-router';
 import { useColors } from '../../hooks/use-colors';
@@ -74,14 +75,15 @@ export default function AuthScreen() {
         {/* Logo + heading */}
         <Animated.View entering={FadeInDown.delay(0).duration(500)} style={styles.header}>
           <LinearGradient
-            colors={['#8b5cf6', '#7c3aed', '#9d4edd']}
+            colors={['#1a0e2e', '#2d1b69', '#1e1040']}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
             style={styles.logoBox}
           >
-            <Text style={styles.logoLetter}>A</Text>
+            <View style={styles.logoGlow} />
+            <StarLogo size={48} />
           </LinearGradient>
-          <Text style={styles.title}>Calm Anchor</Text>
+          <Text style={styles.title}>Vesper</Text>
           <Text style={styles.subtitle}>{subtitle}</Text>
         </Animated.View>
 
@@ -195,16 +197,19 @@ function makeStyles(c: ColorScheme) {
 
     header: { alignItems: 'center', marginBottom: 40 },
     logoBox: {
-      width: 64, height: 64, borderRadius: 20,
+      width: 80, height: 80, borderRadius: 26,
       alignItems: 'center', justifyContent: 'center', marginBottom: 20,
+      borderWidth: 1, borderColor: 'rgba(167,139,250,0.25)',
+      shadowColor: '#a78bfa', shadowOffset: { width: 0, height: 0 },
+      shadowRadius: 24, shadowOpacity: 0.5, elevation: 12,
     },
-    logoLetter: {
-      fontSize: 28, fontWeight: '700', color: '#fff',
-      fontFamily: 'PlayfairDisplay_700Bold',
+    logoGlow: {
+      position: 'absolute', width: 48, height: 48, borderRadius: 24,
+      backgroundColor: 'rgba(167,139,250,0.12)',
     },
     title: {
-      fontSize: 30, fontWeight: '700', color: c.foreground,
-      fontFamily: 'PlayfairDisplay_700Bold', letterSpacing: -0.5, marginBottom: 10,
+      fontSize: 34, fontWeight: '700', color: c.foreground,
+      fontFamily: 'PlayfairDisplay_700Bold', letterSpacing: 2, marginBottom: 10,
     },
     subtitle: { fontSize: 14, color: c.mutedForeground, textAlign: 'center', lineHeight: 20 },
 

@@ -4,6 +4,7 @@ import Animated, { FadeInRight, FadeOutLeft, FadeInLeft, FadeOutRight, FadeIn, u
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import { Shield, Eye, Lock, Sprout, ChevronRight, Check, ArrowLeft } from 'lucide-react-native';
+import StarLogo from '../components/ui/StarLogo';
 import { AmbientOrbs } from '../components/ui/AmbientOrbs';
 import { useAppState } from '../lib/app-state';
 import { savePin, isBiometricAvailable } from '../lib/local-auth';
@@ -114,6 +115,9 @@ function NameStep({ onNext }: { onNext: (name: string) => void }) {
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
       <View style={styles.stepContent}>
+        <View style={styles.logoWrap}>
+          <StarLogo size={72} />
+        </View>
         <Text style={styles.stepTag}>Welcome</Text>
         <Text style={styles.stepTitle}>What should we call you?</Text>
         <Text style={styles.stepSubtitle}>Your name stays on your device and is never shared.</Text>
@@ -614,6 +618,7 @@ function makeStyles(c: ColorScheme) {
 
     stepContainer: { flex: 1, paddingHorizontal: 20, paddingTop: 24, paddingBottom: 32 },
     stepContent: { flex: 1 },
+    logoWrap: { alignItems: 'center', marginBottom: 24, marginTop: 8 },
 
     stepTag: {
       fontSize: 11, fontWeight: '700', letterSpacing: 2,
