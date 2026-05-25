@@ -3,10 +3,10 @@ import {
   View, Text, Image, TextInput, TouchableOpacity, FlatList,
   KeyboardAvoidingView, Platform, StyleSheet, ActivityIndicator,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { ArrowLeft, Send, Mic, MicOff, X, AlertTriangle, Volume2, VolumeX } from 'lucide-react-native';
-import { AmbientOrbs } from '../../../components/ui/AmbientOrbs';
 import { getTherapist } from '../../../lib/therapists';
 import { containsCrisisLanguage } from '../../../lib/crisis-keywords';
 import CrisisCard from '../../../components/CrisisCard';
@@ -38,13 +38,29 @@ function TherapistAvatar({ uri, size, style }: { uri: string; size: number; styl
   );
 }
 
+// Renders **bold** markdown as bold text inline
+function MarkdownText({ text, style }: { text: string; style?: object }) {
+  const parts = text.split(/(\*\*[^*]+\*\*)/g);
+  return (
+    <Text style={style}>
+      {parts.map((part, i) => {
+        if (part.startsWith('**') && part.endsWith('**')) {
+          return <Text key={i} style={{ fontWeight: '700' }}>{part.slice(2, -2)}</Text>;
+        }
+        return <React.Fragment key={i}>{part}</React.Fragment>;
+      })}
+    </Text>
+  );
+}
+
 export default function TherapistChatScreen() {
   const { id, topic, voiceMode: voiceModeParam } = useLocalSearchParams<{ id: string; topic?: string; voiceMode?: string }>();
   const router = useRouter();
   const { session } = useAuth();
   const therapist = getTherapist(id);
   const c = useColors();
-  const styles = useMemo(() => makeStyles(c), [c]);
+  const insets = useSafeAreaInsets();
+  const styles = useMemo(() => makeStyles(c, insets.bottom), [c, insets.bottom]);
 
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState('');
@@ -169,7 +185,6 @@ export default function TherapistChatScreen() {
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       keyboardVerticalOffset={0}
     >
-      <AmbientOrbs />
 
       {/* Header */}
       <View style={styles.header}>
@@ -206,9 +221,10 @@ export default function TherapistChatScreen() {
               <TherapistAvatar uri={therapist.avatarUrl} size={28} style={styles.msgAvatarImg} />
             )}
             <View style={[styles.bubble, item.role === 'user' ? styles.bubbleUser : styles.bubbleAssistant]}>
-              <Text style={[styles.bubbleText, item.role === 'user' ? styles.bubbleTextUser : styles.bubbleTextAssistant]}>
-                {item.content}
-              </Text>
+              <MarkdownText
+                text={item.content}
+                style={[styles.bubbleText, item.role === 'user' ? styles.bubbleTextUser : styles.bubbleTextAssistant]}
+              />
             </View>
           </View>
         )}
@@ -291,7 +307,10 @@ export default function TherapistChatScreen() {
   );
 }
 
-function makeStyles(c: ColorScheme) {
+function makeStyles(c: ColorScheme, bottomInset: number) {
+  // Ensure minimum bottom padding so input clears the Android gesture bar
+  const safeBottom = Math.max(bottomInset, 8);
+
   return StyleSheet.create({
     root: { flex: 1, backgroundColor: c.background },
 
@@ -346,7 +365,7 @@ function makeStyles(c: ColorScheme) {
     },
     errorText: { fontSize: 12, color: c.destructive, flex: 1 },
 
-    voiceArea: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 16 },
+    voiceArea: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: safeBottom + 8 },
     voiceStateText: {
       textAlign: 'center', fontSize: 14, color: c.mutedForeground,
       fontWeight: '500', marginBottom: 20,
@@ -372,8 +391,9 @@ function makeStyles(c: ColorScheme) {
 
     inputBar: {
       flexDirection: 'row', alignItems: 'flex-end',
-      paddingHorizontal: 12, paddingTop: 8, paddingBottom: 8,
+      paddingHorizontal: 12, paddingTop: 10, paddingBottom: safeBottom + 8,
       borderTopWidth: 1, borderTopColor: c.border,
+      backgroundColor: c.background,
       gap: 8,
     },
     inputMicBtn: {
@@ -396,7 +416,8 @@ function makeStyles(c: ColorScheme) {
 
     disclaimer: {
       fontSize: 10, color: c.mutedForeground,
-      textAlign: 'center', paddingBottom: 8, paddingTop: 2,
+      textAlign: 'center', paddingBottom: safeBottom > 8 ? 4 : 8, paddingTop: 2,
+      backgroundColor: c.background,
     },
   });
 }
