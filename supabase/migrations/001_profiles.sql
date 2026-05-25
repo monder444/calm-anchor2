@@ -13,7 +13,10 @@ create or replace function handle_new_user()
 returns trigger language plpgsql security definer as $$
 begin
   insert into profiles (user_id, display_name)
-  values (new.id, coalesce(new.raw_user_meta_data->>'full_name', ''));
+  values (new.id, coalesce(new.raw_user_meta_data->>'full_name', ''))
+  on conflict (user_id) do nothing;
+  return new;
+exception when others then
   return new;
 end;
 $$;

@@ -34,7 +34,6 @@
         "expo-av",
         { "microphonePermission": "Calm Anchor uses your microphone for voice input." }
       ],
-      "@react-native-voice/voice"
     ],
     "experiments": {
       "typedRoutes": true

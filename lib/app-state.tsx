@@ -10,8 +10,11 @@ export interface AppState {
   theme: 'dark' | 'light';
   sensitivity: 1 | 2 | 3 | 4 | 5;
   ghostMode: boolean;
-  shieldMode: boolean;
-  notificationStyle: 'gentle' | 'direct' | 'off';
+  shieldMode: 'brave' | 'safety';
+  notificationStyle: 'both' | 'haptic' | 'visual';
+  wearableConnected: boolean;
+  vibeScanCalibrated: boolean;
+  voiceMuted: boolean;
   completedWins: string[];
   plantGrowth: number; // 0-100
   concern: string;
@@ -23,8 +26,11 @@ interface AppStateContextValue extends AppState {
   setTheme: (v: 'dark' | 'light') => void;
   setSensitivity: (v: 1 | 2 | 3 | 4 | 5) => void;
   setGhostMode: (v: boolean) => void;
-  setShieldMode: (v: boolean) => void;
-  setNotificationStyle: (v: 'gentle' | 'direct' | 'off') => void;
+  setShieldMode: (v: 'brave' | 'safety') => void;
+  setNotificationStyle: (v: 'both' | 'haptic' | 'visual') => void;
+  setWearableConnected: (v: boolean) => void;
+  setVibeScanCalibrated: (v: boolean) => void;
+  setVoiceMuted: (v: boolean) => void;
   setCompletedWins: (v: string[]) => void;
   setPlantGrowth: (v: number) => void;
   setConcern: (v: string) => void;
@@ -36,8 +42,11 @@ const defaultState: AppState = {
   theme: 'dark',
   sensitivity: 3,
   ghostMode: false,
-  shieldMode: false,
-  notificationStyle: 'gentle',
+  shieldMode: 'brave',
+  notificationStyle: 'both',
+  wearableConnected: false,
+  vibeScanCalibrated: false,
+  voiceMuted: false,
   completedWins: [],
   plantGrowth: 0,
   concern: '',
@@ -75,7 +84,25 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     });
   };
 
-  if (!loaded) return null;
+  if (!loaded) {
+    const loadingValue: AppStateContextValue = {
+      ...defaultState,
+      setOnboarded: () => {},
+      setTheme: () => {},
+      setSensitivity: () => {},
+      setGhostMode: () => {},
+      setShieldMode: () => {},
+      setNotificationStyle: () => {},
+      setWearableConnected: () => {},
+      setVibeScanCalibrated: () => {},
+      setVoiceMuted: () => {},
+      setCompletedWins: () => {},
+      setPlantGrowth: () => {},
+      setConcern: () => {},
+      setCurrentState: () => {},
+    };
+    return <AppStateContext.Provider value={loadingValue}>{children}</AppStateContext.Provider>;
+  }
 
   const value: AppStateContextValue = {
     ...state,
@@ -88,6 +115,9 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     setGhostMode: (v) => persist({ ghostMode: v }),
     setShieldMode: (v) => persist({ shieldMode: v }),
     setNotificationStyle: (v) => persist({ notificationStyle: v }),
+    setWearableConnected: (v) => persist({ wearableConnected: v }),
+    setVibeScanCalibrated: (v) => persist({ vibeScanCalibrated: v }),
+    setVoiceMuted: (v) => persist({ voiceMuted: v }),
     setCompletedWins: (v) => persist({ completedWins: v }),
     setPlantGrowth: (v) => persist({ plantGrowth: v }),
     setConcern: (v) => persist({ concern: v }),

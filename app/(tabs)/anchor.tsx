@@ -1,92 +1,109 @@
 import { useState } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, TextInput, StyleSheet } from 'react-native';
+import { View, Text, ScrollView, TouchableOpacity, StyleSheet } from 'react-native';
 import { useRouter } from 'expo-router';
-import Animated, { FadeInDown } from 'react-native-reanimated';
+import Animated, { FadeInDown, useSharedValue, withRepeat, withTiming, useAnimatedStyle } from 'react-native-reanimated';
+import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
+import {
+  Sprout, Check, Wind, Music, Sun, Droplets, Heart, Headphones,
+  type LucideIcon,
+} from 'lucide-react-native';
 import { useAppState } from '../../lib/app-state';
-import { ANCHOR_TASKS } from '../../lib/anchor-tasks';
-import { GlassCard } from '../../components/ui/GlassCard';
-import { GradientCard } from '../../components/ui/GradientCard';
 import { AmbientOrbs } from '../../components/ui/AmbientOrbs';
 import { dark } from '../../theme/colors';
 
-const PLANT_STAGES = ['🌱', '🌿', '🍀', '🌳', '🌲'];
+const TASKS: { id: string; icon: LucideIcon; label: string; desc: string; nav?: string }[] = [
+  { id: 'breathe',   icon: Wind,      label: 'Take 5 deep breaths',              desc: 'Slow and steady' },
+  { id: 'water',     icon: Droplets,  label: 'Drink a glass of water',           desc: 'Hydration helps everything' },
+  { id: 'sunlight',  icon: Sun,       label: '1-minute sunlight',                desc: 'Step near a window or outside' },
+  { id: 'song',      icon: Music,     label: 'Listen to 1 upbeat song',          desc: 'Music can shift your energy' },
+  { id: 'gratitude', icon: Heart,     label: 'Name 1 good thing today',          desc: 'Even the smallest counts' },
+  { id: 'meditate',  icon: Headphones,label: 'Listen to a Guided Meditation',    desc: 'Free mindfulness audio', nav: '/meditations' },
+  { id: 'sprout',    icon: Sprout,    label: 'Write tomorrow\'s 1% win',         desc: 'Plan ahead, however small' },
+];
 
-function plantEmoji(growth: number) {
-  const idx = Math.floor((growth / 100) * (PLANT_STAGES.length - 1));
-  return PLANT_STAGES[Math.min(idx, PLANT_STAGES.length - 1)];
+function FloatingPlant({ growth }: { growth: number }) {
+  const ty = useSharedValue(0);
+  ty.value = withRepeat(withTiming(-6, { duration: 1500 }), -1, true);
+  const anim = useAnimatedStyle(() => ({ transform: [{ translateY: ty.value }] }));
+  return (
+    <Animated.View style={anim}>
+      <Sprout size={48} color={dark.primary} />
+    </Animated.View>
+  );
 }
 
 export default function AnchorScreen() {
-  const [completedToday, setCompletedToday] = useState<Set<string>>(new Set());
-  const [note, setNote] = useState('');
   const router = useRouter();
   const { plantGrowth, completedWins, setPlantGrowth, setCompletedWins, ghostMode } = useAppState();
+  const [completedToday, setCompletedToday] = useState<Set<string>>(new Set());
 
-  const handleComplete = async (id: string, deepLink?: string) => {
-    if (completedToday.has(id)) return;
+  const handleComplete = async (task: typeof TASKS[0]) => {
+    if (task.nav) { router.push(task.nav as any); return; }
+    if (completedToday.has(task.id)) return;
     await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    setCompletedToday((prev) => new Set([...prev, id]));
-    const newWins = [...completedWins, id];
-    setCompletedWins(newWins);
+    setCompletedToday(prev => new Set([...prev, task.id]));
+    setCompletedWins([...completedWins, task.id]);
     setPlantGrowth(Math.min(100, plantGrowth + 8));
-    if (deepLink) router.push(deepLink as any);
   };
 
   return (
     <View style={styles.container}>
       <AmbientOrbs />
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
-        <Text style={styles.title}>{ghostMode ? 'Daily Tasks' : 'Anchor'}</Text>
-        <Text style={styles.subtitle}>Small actions that ground your day</Text>
 
-        {/* Plant growth card */}
+        {/* Header */}
         <Animated.View entering={FadeInDown.delay(0).duration(400)}>
-          <GradientCard style={styles.plantCard}>
-            <Text style={styles.plantEmoji}>{plantEmoji(plantGrowth)}</Text>
-            <View style={styles.plantInfo}>
-              <Text style={styles.plantLabel}>Growth</Text>
-              <View style={styles.progressBar}>
-                <View style={[styles.progressFill, { width: `${plantGrowth}%` }]} />
-              </View>
-              <Text style={styles.plantPercent}>{plantGrowth}% of journey</Text>
-            </View>
-          </GradientCard>
+          <Text style={styles.title}>{ghostMode ? 'Daily Tasks' : 'The Anchor'}</Text>
+          <Text style={styles.subtitle}>1% Wins — small steps count</Text>
         </Animated.View>
 
-        {/* Tasks */}
-        {ANCHOR_TASKS.map((task, i) => {
+        {/* Growth card */}
+        <Animated.View entering={FadeInDown.delay(60).duration(400)}>
+          <View style={styles.growthCard}>
+            <FloatingPlant growth={plantGrowth} />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.growthLabel}>Your growth</Text>
+              <View style={styles.progressTrack}>
+                <LinearGradient
+                  colors={['#8b5cf6', '#9d4edd']}
+                  start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
+                  style={[styles.progressFill, { width: `${Math.max(4, plantGrowth)}%` }]}
+                />
+              </View>
+              <Text style={styles.growthSub}>{completedWins.length} wins completed</Text>
+            </View>
+          </View>
+        </Animated.View>
+
+        {/* Section label */}
+        <Text style={styles.sectionLabel}>Today's Micro-Tasks</Text>
+
+        {/* Task list */}
+        {TASKS.map((task, i) => {
           const done = completedToday.has(task.id);
           return (
-            <Animated.View key={task.id} entering={FadeInDown.delay(60 + i * 40).duration(400)}>
-              <TouchableOpacity onPress={() => handleComplete(task.id, task.deepLink)} disabled={done}>
-                <GlassCard style={[styles.taskCard, done && styles.taskCardDone]}>
-                  <Text style={styles.taskIcon}>{task.icon}</Text>
-                  <View style={styles.taskInfo}>
-                    <Text style={[styles.taskLabel, done && styles.taskLabelDone]}>{task.label}</Text>
-                    <Text style={styles.taskDesc}>{task.description}</Text>
-                  </View>
-                  <Text style={styles.taskCheck}>{done ? '✓' : '○'}</Text>
-                </GlassCard>
+            <Animated.View key={task.id} entering={FadeInDown.delay(80 + i * 50).duration(400)}>
+              <TouchableOpacity
+                onPress={() => handleComplete(task)}
+                activeOpacity={0.8}
+                style={[styles.taskRow, done && styles.taskRowDone]}
+              >
+                <View style={[styles.taskIconBox, done && styles.taskIconBoxDone]}>
+                  {done
+                    ? <Check size={20} color={dark.primary} />
+                    : <task.icon size={20} color={dark.mutedForeground} />
+                  }
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.taskLabel, done && styles.taskLabelDone]}>{task.label}</Text>
+                  <Text style={styles.taskDesc}>{task.desc}</Text>
+                </View>
               </TouchableOpacity>
             </Animated.View>
           );
         })}
 
-        {/* Nudge */}
-        <Animated.View entering={FadeInDown.delay(400).duration(400)}>
-          <GlassCard style={styles.nudgeCard}>
-            <Text style={styles.nudgeTitle}>Your nudge</Text>
-            <TextInput
-              style={styles.nudgeInput}
-              value={note}
-              onChangeText={setNote}
-              placeholder="What do you need to hear today?"
-              placeholderTextColor={dark.mutedForeground}
-              multiline
-            />
-          </GlassCard>
-        </Animated.View>
       </ScrollView>
     </View>
   );
@@ -94,25 +111,41 @@ export default function AnchorScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: dark.background },
-  scroll: { paddingHorizontal: 20, paddingTop: 56, paddingBottom: 40, gap: 12 },
-  title: { fontSize: 28, fontWeight: '700', color: dark.foreground, fontFamily: 'PlayfairDisplay_700Bold' },
-  subtitle: { fontSize: 13, color: dark.mutedForeground, marginBottom: 8 },
-  plantCard: { padding: 20, flexDirection: 'row', alignItems: 'center', gap: 16 },
-  plantEmoji: { fontSize: 48 },
-  plantInfo: { flex: 1, gap: 6 },
-  plantLabel: { fontSize: 11, fontWeight: '700', color: 'rgba(255,255,255,0.6)', letterSpacing: 0.8, textTransform: 'uppercase' },
-  progressBar: { height: 6, backgroundColor: 'rgba(255,255,255,0.2)', borderRadius: 3, overflow: 'hidden' },
-  progressFill: { height: '100%', backgroundColor: '#fff', borderRadius: 3 },
-  plantPercent: { fontSize: 11, color: 'rgba(255,255,255,0.7)' },
-  taskCard: { flexDirection: 'row', alignItems: 'center', padding: 14, gap: 12 },
-  taskCardDone: { opacity: 0.5 },
-  taskIcon: { fontSize: 28 },
-  taskInfo: { flex: 1 },
+  scroll: { paddingHorizontal: 20, paddingTop: 56, paddingBottom: 40, gap: 14 },
+
+  title: { fontSize: 26, fontWeight: '700', color: dark.foreground, fontFamily: 'PlayfairDisplay_700Bold' },
+  subtitle: { fontSize: 13, color: dark.mutedForeground, marginTop: 4 },
+
+  growthCard: {
+    flexDirection: 'row', alignItems: 'center', gap: 20,
+    backgroundColor: 'rgba(255,255,255,0.04)',
+    borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)',
+    borderRadius: 24, padding: 20,
+  },
+  growthLabel: { fontSize: 12, color: dark.mutedForeground, fontWeight: '500', marginBottom: 8 },
+  progressTrack: { height: 10, backgroundColor: 'rgba(255,255,255,0.08)', borderRadius: 5, overflow: 'hidden' },
+  progressFill: { height: '100%', borderRadius: 5 },
+  growthSub: { fontSize: 11, color: dark.mutedForeground, marginTop: 6 },
+
+  sectionLabel: {
+    fontSize: 10, fontWeight: '700', letterSpacing: 1.5,
+    color: dark.mutedForeground, textTransform: 'uppercase', marginTop: 4,
+  },
+
+  taskRow: {
+    flexDirection: 'row', alignItems: 'center', gap: 14,
+    backgroundColor: 'rgba(255,255,255,0.04)',
+    borderWidth: 1, borderColor: 'rgba(255,255,255,0.07)',
+    borderRadius: 18, padding: 14,
+  },
+  taskRowDone: { opacity: 0.5 },
+  taskIconBox: {
+    width: 48, height: 48, borderRadius: 14,
+    backgroundColor: 'rgba(255,255,255,0.06)',
+    alignItems: 'center', justifyContent: 'center',
+  },
+  taskIconBoxDone: { backgroundColor: 'rgba(139,92,246,0.15)' },
   taskLabel: { fontSize: 14, fontWeight: '600', color: dark.foreground },
   taskLabelDone: { textDecorationLine: 'line-through', color: dark.mutedForeground },
   taskDesc: { fontSize: 12, color: dark.mutedForeground, marginTop: 2 },
-  taskCheck: { fontSize: 18, color: dark.primary, fontWeight: '700' },
-  nudgeCard: { padding: 18, gap: 10, marginTop: 8 },
-  nudgeTitle: { fontSize: 13, fontWeight: '700', color: dark.foreground },
-  nudgeInput: { color: dark.foreground, fontSize: 14, lineHeight: 22, minHeight: 60 },
 });

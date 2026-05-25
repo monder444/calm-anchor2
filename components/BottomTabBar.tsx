@@ -1,5 +1,5 @@
 import { View, TouchableOpacity, Text, StyleSheet } from 'react-native';
-import type { BottomTabBarProps } from 'expo-router/build/react-navigation/bottom-tabs/types';
+import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import Animated, { useSharedValue, useAnimatedStyle, withSpring } from 'react-native-reanimated';
 import { Home, Anchor, MessageCircle, Settings } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';

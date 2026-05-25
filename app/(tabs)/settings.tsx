@@ -1,19 +1,24 @@
-import { useState } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, Switch, Image, Alert, StyleSheet } from 'react-native';
+import { ReactNode } from 'react';
+import { View, Text, ScrollView, TouchableOpacity, Alert, StyleSheet } from 'react-native';
+import Animated, { FadeInDown } from 'react-native-reanimated';
+import { Shield, Bell, Ghost, AlertTriangle, RotateCcw, LogOut, ChevronRight, Sun, Moon } from 'lucide-react-native';
 import { useRouter } from 'expo-router';
 import { useAppState } from '../../lib/app-state';
 import { useAuth } from '../../hooks/use-auth';
-import { useProfile } from '../../hooks/use-profile';
-import { GlassCard } from '../../components/ui/GlassCard';
+import { AmbientOrbs } from '../../components/ui/AmbientOrbs';
 import { dark } from '../../theme/colors';
-import ProfileSheet from '../../components/ProfileSheet';
 
-const NOTIFICATION_CYCLE: Array<'gentle' | 'direct' | 'off'> = ['gentle', 'direct', 'off'];
+const SENSITIVITY_LABELS: Record<number, string> = {
+  1: 'Minimal — only extreme signals trigger alerts, very few interruptions',
+  2: 'Low — requires clear stress signs, reduces false positives',
+  3: 'Balanced — recommended default for most users',
+  4: 'Sensitive — picks up early warning signs before they escalate',
+  5: 'Maximum — reacts to subtlest changes, may alert more often',
+};
 
 export default function SettingsScreen() {
   const router = useRouter();
-  const { signOut } = useAuth();
-  const { firstName, initials, avatarUrl } = useProfile();
+  const { signOut, session } = useAuth();
   const {
     theme, setTheme,
     sensitivity, setSensitivity,
@@ -22,7 +27,6 @@ export default function SettingsScreen() {
     notificationStyle, setNotificationStyle,
     setOnboarded,
   } = useAppState();
-  const [profileOpen, setProfileOpen] = useState(false);
 
   const handleSignOut = () => {
     Alert.alert('Sign Out', 'Are you sure you want to sign out?', [
@@ -32,122 +36,222 @@ export default function SettingsScreen() {
   };
 
   const cycleNotification = () => {
-    const idx = NOTIFICATION_CYCLE.indexOf(notificationStyle);
-    setNotificationStyle(NOTIFICATION_CYCLE[(idx + 1) % NOTIFICATION_CYCLE.length]);
+    const cycle: Array<'both' | 'haptic' | 'visual'> = ['both', 'haptic', 'visual'];
+    const idx = cycle.indexOf(notificationStyle);
+    setNotificationStyle(cycle[(idx + 1) % cycle.length]);
   };
 
+  const notificationLabel =
+    notificationStyle === 'both' ? 'Haptic + Visual' :
+    notificationStyle === 'haptic' ? 'Haptic Only' : 'Visual Only';
+
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.scroll}>
-      {/* Profile row */}
-      <TouchableOpacity onPress={() => setProfileOpen(true)} style={styles.profileRow}>
-        <View style={styles.avatar}>
-          {avatarUrl
-            ? <Image source={{ uri: avatarUrl }} style={styles.avatarImg} />
-            : <Text style={styles.initials}>{initials}</Text>}
-        </View>
-        <View>
-          <Text style={styles.profileName}>{firstName}</Text>
-          <Text style={styles.profileEdit}>Edit Profile →</Text>
-        </View>
-      </TouchableOpacity>
+    <View style={styles.container}>
+      <AmbientOrbs />
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
 
-      <ProfileSheet visible={profileOpen} onClose={() => setProfileOpen(false)} />
+        <Animated.View entering={FadeInDown.delay(0).duration(400)}>
+          <Text style={styles.title}>Settings</Text>
+        </Animated.View>
 
-      {/* Preferences */}
-      <Text style={styles.sectionLabel}>Preferences</Text>
+        {/* Crisis Settings */}
+        <Animated.View entering={FadeInDown.delay(60).duration(400)}>
+          <Text style={styles.sectionLabel}>Crisis Settings</Text>
+          <View style={styles.card}>
+            <SettingRow
+              icon={<Shield size={20} color={dark.primary} />}
+              label="Shield Mode"
+              value={shieldMode === 'brave' ? 'Brave Voice' : 'Grounding Guide'}
+              onPress={() => setShieldMode(shieldMode === 'brave' ? 'safety' : 'brave')}
+            />
+          </View>
+        </Animated.View>
 
-      <GlassCard style={styles.card}>
-        <View style={styles.row}>
-          <Text style={styles.rowLabel}>Dark Mode</Text>
-          <Switch
-            value={theme === 'dark'}
-            onValueChange={(v) => setTheme(v ? 'dark' : 'light')}
-            trackColor={{ true: dark.primary }}
-          />
-        </View>
-        <View style={[styles.row, styles.rowBorder]}>
-          <Text style={styles.rowLabel}>Ghost Mode</Text>
-          <Switch
-            value={ghostMode}
-            onValueChange={setGhostMode}
-            trackColor={{ true: dark.primary }}
-          />
-        </View>
-        <View style={[styles.row, styles.rowBorder]}>
-          <Text style={styles.rowLabel}>Shield Mode</Text>
-          <Switch
-            value={shieldMode}
-            onValueChange={setShieldMode}
-            trackColor={{ true: dark.primary }}
-          />
-        </View>
-        <View style={[styles.row, styles.rowBorder]}>
-          <Text style={styles.rowLabel}>Notifications</Text>
-          <TouchableOpacity onPress={cycleNotification} style={styles.chip}>
-            <Text style={styles.chipText}>{notificationStyle}</Text>
-          </TouchableOpacity>
-        </View>
-      </GlassCard>
+        {/* Notifications */}
+        <Animated.View entering={FadeInDown.delay(90).duration(400)}>
+          <Text style={styles.sectionLabel}>Notifications</Text>
+          <View style={styles.card}>
+            <SettingRow
+              icon={<Bell size={20} color={dark.primary} />}
+              label="Notification Style"
+              value={notificationLabel}
+              onPress={cycleNotification}
+            />
+            <View style={styles.sensitivitySection}>
+              <Text style={styles.innerLabel}>Sensitivity (1–5)</Text>
+              <View style={styles.sensitivityRow}>
+                {([1, 2, 3, 4, 5] as const).map((n) => (
+                  <TouchableOpacity
+                    key={n}
+                    onPress={() => setSensitivity(n)}
+                    style={[styles.sensitivityBtn, sensitivity === n && styles.sensitivityBtnActive]}
+                  >
+                    <Text style={[styles.sensitivityNum, sensitivity === n && styles.sensitivityNumActive]}>
+                      {n}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+              <Text style={styles.sensitivityHint}>{SENSITIVITY_LABELS[sensitivity]}</Text>
+            </View>
+          </View>
+        </Animated.View>
 
-      <Text style={styles.sectionLabel}>Sensitivity</Text>
-      <GlassCard style={styles.card}>
-        <Text style={styles.sensitivityHint}>How sensitive are scan readings?</Text>
-        <View style={styles.dotsRow}>
-          {[1, 2, 3, 4, 5].map((n) => (
-            <TouchableOpacity key={n} onPress={() => setSensitivity(n as 1|2|3|4|5)}>
-              <View style={[styles.sensitivityDot, sensitivity >= n && styles.sensitivityDotActive]} />
+        {/* Appearance */}
+        <Animated.View entering={FadeInDown.delay(120).duration(400)}>
+          <Text style={styles.sectionLabel}>Appearance</Text>
+          <View style={styles.card}>
+            <SettingRow
+              icon={theme === 'dark'
+                ? <Moon size={20} color={dark.primary} />
+                : <Sun size={20} color={dark.primary} />}
+              label="Theme"
+              value={theme === 'dark' ? 'Dark' : 'Light'}
+              onPress={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+            />
+          </View>
+        </Animated.View>
+
+        {/* Privacy */}
+        <Animated.View entering={FadeInDown.delay(150).duration(400)}>
+          <Text style={styles.sectionLabel}>Privacy</Text>
+          <View style={styles.card}>
+            <SettingRow
+              icon={<Ghost size={20} color={dark.accent} />}
+              label="Ghost Mode"
+              value={ghostMode ? 'On' : 'Off'}
+              onPress={() => setGhostMode(!ghostMode)}
+            />
+            {ghostMode && (
+              <View style={styles.infoBox}>
+                <Text style={styles.infoText}>
+                  Ghost Mode hides mental-health labels throughout the app for added privacy.
+                </Text>
+              </View>
+            )}
+          </View>
+        </Animated.View>
+
+        {/* Safety */}
+        <Animated.View entering={FadeInDown.delay(180).duration(400)}>
+          <Text style={styles.sectionLabel}>Safety</Text>
+          <View style={styles.card}>
+            <SettingRow
+              icon={<AlertTriangle size={20} color={dark.amber} />}
+              label="Emergency Information"
+              value=""
+              onPress={() => router.push('/safety' as any)}
+            />
+          </View>
+        </Animated.View>
+
+        {/* Account */}
+        <Animated.View entering={FadeInDown.delay(210).duration(400)}>
+          <Text style={styles.sectionLabel}>Account</Text>
+          <View style={styles.card}>
+            {session?.user?.email && (
+              <View style={styles.emailBox}>
+                <Text style={styles.emailText}>{session.user.email}</Text>
+              </View>
+            )}
+            <TouchableOpacity
+              onPress={handleSignOut}
+              style={[styles.actionRow, session?.user?.email ? styles.borderTop : null]}
+            >
+              <LogOut size={20} color={dark.destructive} />
+              <Text style={styles.destructiveText}>Sign Out</Text>
             </TouchableOpacity>
-          ))}
-        </View>
-      </GlassCard>
+          </View>
+        </Animated.View>
 
-      {/* Navigation rows */}
-      <Text style={styles.sectionLabel}>Resources</Text>
-      <GlassCard style={styles.card}>
-        {[
-          { label: '🛡️  Safety Resources', route: '/safety' },
-          { label: '⌚  Wearable Setup', route: '/wearable' },
-        ].map((item, i) => (
-          <TouchableOpacity key={item.route} onPress={() => router.push(item.route as any)}
-            style={[styles.row, i > 0 && styles.rowBorder]}>
-            <Text style={styles.rowLabel}>{item.label}</Text>
-            <Text style={styles.chevron}>›</Text>
-          </TouchableOpacity>
-        ))}
-      </GlassCard>
+        {/* Data */}
+        <Animated.View entering={FadeInDown.delay(240).duration(400)}>
+          <Text style={styles.sectionLabel}>Data</Text>
+          <View style={styles.card}>
+            <TouchableOpacity onPress={() => setOnboarded(false)} style={styles.actionRow}>
+              <RotateCcw size={20} color={dark.mutedForeground} />
+              <Text style={styles.mutedText}>Reset Onboarding</Text>
+            </TouchableOpacity>
+          </View>
+        </Animated.View>
 
-      {/* Danger zone */}
-      <GlassCard style={styles.card}>
-        <TouchableOpacity style={styles.row} onPress={() => { setOnboarded(false); }}>
-          <Text style={[styles.rowLabel, { color: dark.mutedForeground }]}>Reset Onboarding</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={[styles.row, styles.rowBorder]} onPress={handleSignOut}>
-          <Text style={[styles.rowLabel, { color: dark.destructive }]}>Sign Out</Text>
-        </TouchableOpacity>
-      </GlassCard>
-    </ScrollView>
+      </ScrollView>
+    </View>
+  );
+}
+
+function SettingRow({ icon, label, value, onPress }: {
+  icon: ReactNode; label: string; value: string; onPress: () => void;
+}) {
+  return (
+    <TouchableOpacity onPress={onPress} activeOpacity={0.7} style={styles.settingRow}>
+      {icon}
+      <Text style={styles.settingLabel}>{label}</Text>
+      {value ? <Text style={styles.settingValue}>{value}</Text> : null}
+      <ChevronRight size={16} color={dark.mutedForeground} />
+    </TouchableOpacity>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: dark.background },
-  scroll: { paddingHorizontal: 20, paddingTop: 56, paddingBottom: 40, gap: 12 },
-  profileRow: { flexDirection: 'row', alignItems: 'center', gap: 14, marginBottom: 8 },
-  avatar: { width: 56, height: 56, borderRadius: 28, backgroundColor: dark.primary + '22', alignItems: 'center', justifyContent: 'center' },
-  avatarImg: { width: 56, height: 56, borderRadius: 28 },
-  initials: { fontSize: 20, fontWeight: '700', color: dark.primary },
-  profileName: { fontSize: 17, fontWeight: '700', color: dark.foreground },
-  profileEdit: { fontSize: 12, color: dark.primary, marginTop: 2 },
-  sectionLabel: { fontSize: 11, fontWeight: '700', color: dark.mutedForeground, letterSpacing: 1, textTransform: 'uppercase', marginTop: 8 },
-  card: { padding: 4 },
-  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 14, paddingHorizontal: 16 },
-  rowBorder: { borderTopWidth: 1, borderTopColor: dark.border },
-  rowLabel: { fontSize: 14, color: dark.foreground, fontWeight: '500' },
-  chevron: { fontSize: 20, color: dark.mutedForeground },
-  chip: { backgroundColor: dark.muted, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 5 },
-  chipText: { fontSize: 12, color: dark.mutedForeground, fontWeight: '600' },
-  sensitivityHint: { fontSize: 12, color: dark.mutedForeground, paddingHorizontal: 16, paddingTop: 12 },
-  dotsRow: { flexDirection: 'row', gap: 12, paddingHorizontal: 16, paddingVertical: 14 },
-  sensitivityDot: { width: 20, height: 20, borderRadius: 10, backgroundColor: dark.muted, borderWidth: 1, borderColor: dark.border },
-  sensitivityDotActive: { backgroundColor: dark.primary, borderColor: dark.primary },
+  scroll: { paddingHorizontal: 20, paddingTop: 56, paddingBottom: 48 },
+
+  title: {
+    fontSize: 26, fontWeight: '700', color: dark.foreground,
+    fontFamily: 'PlayfairDisplay_700Bold', marginBottom: 20,
+  },
+
+  sectionLabel: {
+    fontSize: 10, fontWeight: '700', letterSpacing: 1.5,
+    color: dark.mutedForeground, textTransform: 'uppercase',
+    marginTop: 20, marginBottom: 8,
+  },
+
+  card: {
+    backgroundColor: 'rgba(255,255,255,0.04)',
+    borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)',
+    borderRadius: 20, overflow: 'hidden',
+  },
+
+  settingRow: {
+    flexDirection: 'row', alignItems: 'center', gap: 12,
+    paddingHorizontal: 16, paddingVertical: 14,
+  },
+  settingLabel: { flex: 1, fontSize: 14, fontWeight: '600', color: dark.foreground },
+  settingValue: { fontSize: 12, color: dark.mutedForeground, fontWeight: '500', marginRight: 4 },
+
+  borderTop: { borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.06)' },
+
+  sensitivitySection: {
+    paddingHorizontal: 16, paddingVertical: 14,
+    borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.06)',
+  },
+  innerLabel: { fontSize: 12, color: dark.mutedForeground, fontWeight: '500', marginBottom: 10 },
+  sensitivityRow: { flexDirection: 'row', gap: 8, marginBottom: 8 },
+  sensitivityBtn: {
+    flex: 1, height: 36, borderRadius: 10,
+    backgroundColor: 'rgba(255,255,255,0.06)',
+    alignItems: 'center', justifyContent: 'center',
+  },
+  sensitivityBtnActive: { backgroundColor: dark.primary },
+  sensitivityNum: { fontSize: 13, fontWeight: '600', color: dark.mutedForeground },
+  sensitivityNumActive: { color: '#fff' },
+  sensitivityHint: { fontSize: 11, color: dark.mutedForeground, lineHeight: 16 },
+
+  infoBox: {
+    paddingHorizontal: 16, paddingVertical: 12,
+    borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.06)',
+  },
+  infoText: { fontSize: 12, color: dark.mutedForeground, lineHeight: 18 },
+
+  emailBox: { paddingHorizontal: 16, paddingVertical: 12 },
+  emailText: { fontSize: 12, color: dark.mutedForeground },
+
+  actionRow: {
+    flexDirection: 'row', alignItems: 'center', gap: 12,
+    paddingHorizontal: 16, paddingVertical: 14,
+  },
+  destructiveText: { fontSize: 14, fontWeight: '600', color: dark.destructive },
+  mutedText: { fontSize: 14, fontWeight: '500', color: dark.mutedForeground },
 });

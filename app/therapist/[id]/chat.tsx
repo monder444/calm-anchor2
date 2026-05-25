@@ -1,32 +1,29 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import {
-  View,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  FlatList,
-  KeyboardAvoidingView,
-  Platform,
-  StyleSheet,
-  ActivityIndicator,
+  View, Text, TextInput, TouchableOpacity, FlatList,
+  KeyboardAvoidingView, Platform, StyleSheet, ActivityIndicator,
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { dark } from '../../../theme/colors';
+import Animated, { FadeIn } from 'react-native-reanimated';
+import { ArrowLeft, Send, Mic, MicOff, X, AlertTriangle, Volume2, VolumeX } from 'lucide-react-native';
+import { AmbientOrbs } from '../../../components/ui/AmbientOrbs';
 import { getTherapist } from '../../../lib/therapists';
 import { containsCrisisLanguage } from '../../../lib/crisis-keywords';
 import CrisisCard from '../../../components/CrisisCard';
 import { supabase } from '../../../lib/supabase';
 import { useAuth } from '../../../hooks/use-auth';
 import { useSpeech } from '../../../hooks/use-speech';
+import { dark } from '../../../theme/colors';
 
 interface Message {
   id: string;
   role: 'user' | 'assistant';
   content: string;
+  fromVoice?: boolean;
 }
 
-export default function TherapistChat() {
-  const { id, topic } = useLocalSearchParams<{ id: string; topic?: string }>();
+export default function TherapistChatScreen() {
+  const { id, topic, voiceMode: voiceModeParam } = useLocalSearchParams<{ id: string; topic?: string; voiceMode?: string }>();
   const router = useRouter();
   const { session } = useAuth();
   const therapist = getTherapist(id);
@@ -36,159 +33,129 @@ export default function TherapistChat() {
   const [loading, setLoading] = useState(false);
   const [crisis, setCrisis] = useState(false);
   const [sessionId, setSessionId] = useState<string | null>(null);
-  const [voiceMode, setVoiceMode] = useState(false);
+  const [mode, setMode] = useState<'text' | 'voice'>(voiceModeParam === '1' ? 'voice' : 'text');
+  const [ttsEnabled, setTtsEnabled] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const listRef = useRef<FlatList<Message>>(null);
   const speech = useSpeech();
 
-  // Create session on mount
   useEffect(() => {
-    if (!session?.user.id || !therapist) return;
-
-    const systemPrompt = `You are ${therapist.name}, a supportive AI wellness companion. Approach: ${therapist.approach}. ${therapist.description} ${topic ? `The user's current focus area is: ${topic}.` : ''} You are not a licensed therapist. Never diagnose, prescribe, or replace professional care. If a user expresses suicidal ideation or self-harm intent, respond with compassion and direct them to call or text 988.`;
+    if (!session?.user?.id || !therapist) return;
+    const systemPrompt = `You are ${therapist.name}, a supportive AI wellness companion. Approach: ${therapist.approach}. ${therapist.description}${topic ? ` The user's current focus is: ${topic}.` : ''} You are not a licensed therapist. Never diagnose or prescribe. If a user expresses suicidal ideation or self-harm intent, respond with compassion and direct them to call or text 988.`;
 
     (async () => {
       const { data } = await supabase
         .from('therapist_sessions')
-        .insert({
-          user_id: session.user.id,
-          therapist_id: id,
-          system_prompt: systemPrompt,
-        })
+        .insert({ user_id: session.user.id, therapist_id: id, system_prompt: systemPrompt })
         .select('id')
         .single();
-
-      if (data) setSessionId(data.id);
+      if (data) {
+        setSessionId(data.id);
+        if (!messages.length) {
+          const greeting = topic
+            ? `${therapist.name}: I see you'd like to talk about **${topic}**. I'm here for you — take your time.`
+            : `Hi, I'm ${therapist.name}. ${topic ? `Let's talk about "${topic}".` : 'How are you feeling today?'}`;
+          setMessages([{ id: 'intro', role: 'assistant', content: greeting }]);
+          if (ttsEnabled && voiceModeParam === '1') speech.speak(greeting);
+        }
+      }
     })();
-  }, [session?.user.id, id, therapist, topic]);
+  }, [session?.user?.id, id]);
 
-  const endSession = useCallback(async (sid: string) => {
-    await supabase
-      .from('therapist_sessions')
-      .update({ ended_at: new Date().toISOString() })
-      .eq('id', sid);
-  }, []);
-
-  // End session on unmount
   useEffect(() => {
     return () => {
-      if (sessionId) endSession(sessionId);
+      speech.stopSpeaking?.();
+      if (sessionId && session?.user?.id) {
+        supabase.from('therapist_sessions')
+          .update({ ended_at: new Date().toISOString() })
+          .eq('id', sessionId).then(() => {});
+      }
     };
-  }, [sessionId, endSession]);
-
-  const persistMessage = useCallback(
-    async (role: 'user' | 'assistant', content: string) => {
-      if (!sessionId || !session?.user.id) return;
-      await supabase.from('therapist_messages').insert({
-        session_id: sessionId,
-        user_id: session.user.id,
-        role,
-        content,
-      });
-    },
-    [sessionId, session?.user.id],
-  );
-
-  const triggerCrisis = useCallback(async () => {
-    setCrisis(true);
-    if (sessionId) {
-      await supabase
-        .from('therapist_sessions')
-        .update({ ended_at: new Date().toISOString(), crisis_triggered: true })
-        .eq('id', sessionId);
-    }
   }, [sessionId]);
 
-  const sendMessage = useCallback(async () => {
-    const text = input.trim();
-    if (!text || loading) return;
+  const scrollToEnd = useCallback(() => {
+    setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 100);
+  }, []);
 
-    // Client-side crisis check — before any API call
-    if (containsCrisisLanguage(text)) {
+  useEffect(() => {
+    if (messages.length > 0) scrollToEnd();
+  }, [messages]);
+
+  const persistMessage = useCallback(async (role: 'user' | 'assistant', content: string) => {
+    if (!sessionId || !session?.user?.id) return;
+    await supabase.from('therapist_messages').insert({ session_id: sessionId, user_id: session.user.id, role, content });
+  }, [sessionId, session?.user?.id]);
+
+  const sendMessage = useCallback(async (text: string, fromVoice = false) => {
+    const trimmed = text.trim();
+    if (!trimmed || loading) return;
+
+    if (containsCrisisLanguage(trimmed)) {
       setInput('');
-      await triggerCrisis();
+      setCrisis(true);
       return;
     }
 
-    const userMsg: Message = { id: Date.now().toString(), role: 'user', content: text };
-    setMessages((prev) => [...prev, userMsg]);
+    const userMsg: Message = { id: Date.now().toString(), role: 'user', content: trimmed, fromVoice };
+    setMessages(prev => [...prev, userMsg]);
     setInput('');
     setLoading(true);
-    await persistMessage('user', text);
+    setError(null);
+    await persistMessage('user', trimmed);
 
     try {
       const { data: sessionData } = await supabase.auth.getSession();
       const token = sessionData.session?.access_token;
-
-      const history = messages.map((m) => ({ role: m.role, content: m.content }));
-      history.push({ role: 'user', content: text });
+      const history = messages.map(m => ({ role: m.role, content: m.content }));
+      history.push({ role: 'user', content: trimmed });
 
       const response = await fetch(
         `${process.env.EXPO_PUBLIC_SUPABASE_URL}/functions/v1/therapist-chat`,
         {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({
-            therapistId: id,
-            messages: history,
-            sessionId,
-          }),
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ therapistId: id, messages: history, sessionId }),
         },
       );
 
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
-
       const data = await response.json();
 
-      // Server-side crisis sentinel
-      if (data.crisis) {
-        await triggerCrisis();
-        return;
-      }
+      if (data.crisis) { setCrisis(true); return; }
 
-      const assistantMsg: Message = {
-        id: (Date.now() + 1).toString(),
-        role: 'assistant',
-        content: data.content ?? '',
-      };
-      setMessages((prev) => [...prev, assistantMsg]);
+      const assistantMsg: Message = { id: (Date.now() + 1).toString(), role: 'assistant', content: data.content ?? '' };
+      setMessages(prev => [...prev, assistantMsg]);
       await persistMessage('assistant', assistantMsg.content);
-      if (voiceMode) speech.speak(assistantMsg.content);
-    } catch {
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: (Date.now() + 2).toString(),
-          role: 'assistant',
-          content: "I'm having trouble connecting right now. Please try again in a moment.",
-        },
-      ]);
+      if (ttsEnabled && (mode === 'voice' || fromVoice)) speech.speak(assistantMsg.content);
+    } catch (e: any) {
+      setError("I'm having trouble connecting right now. Please try again.");
     } finally {
       setLoading(false);
     }
-  }, [input, loading, messages, id, sessionId, persistMessage, triggerCrisis, voiceMode, speech]);
+  }, [input, loading, messages, id, sessionId, persistMessage, ttsEnabled, mode, speech]);
 
   const toggleMic = useCallback(() => {
     if (speech.state === 'listening') {
       speech.stopListening();
     } else {
-      speech.startListening((text) => setInput(text));
+      speech.startListening((text: string) => {
+        if (text) sendMessage(text, true);
+      });
     }
-  }, [speech]);
+  }, [speech, sendMessage]);
 
-  useEffect(() => {
-    if (messages.length > 0) {
-      setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 100);
+  const endSession = async () => {
+    speech.stopSpeaking?.();
+    if (sessionId && session?.user?.id) {
+      await supabase.from('therapist_sessions').update({ ended_at: new Date().toISOString() }).eq('id', sessionId);
     }
-  }, [messages]);
+    router.back();
+  };
 
   if (!therapist) return null;
+  if (crisis) return <CrisisCard onGoHome={() => router.replace('/(tabs)' as any)} />;
 
-  if (crisis) {
-    return <CrisisCard onGoHome={() => router.replace('/(tabs)' as any)} />;
-  }
+  const isListening = speech.state === 'listening';
 
   return (
     <KeyboardAvoidingView
@@ -196,213 +163,250 @@ export default function TherapistChat() {
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       keyboardVerticalOffset={0}
     >
+      <AmbientOrbs />
+
       {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-          <Text style={styles.backText}>← Back</Text>
+        <TouchableOpacity onPress={() => router.back()} style={styles.headerBtn}>
+          <ArrowLeft size={16} color={dark.foreground} />
         </TouchableOpacity>
-        <View style={styles.headerCenter}>
+        <View style={styles.headerAvatar}>
           <Text style={styles.headerEmoji}>{therapist.avatarName}</Text>
-          <Text style={styles.headerName}>{therapist.name}</Text>
         </View>
-        <View style={{ width: 60 }} />
+        <View style={{ flex: 1 }}>
+          <Text style={styles.headerName}>{therapist.name}</Text>
+          <Text style={styles.headerSub}>{therapist.approach}</Text>
+        </View>
+        <TouchableOpacity
+          onPress={() => { speech.stopSpeaking?.(); setTtsEnabled(!ttsEnabled); }}
+          style={styles.headerBtn}
+        >
+          {ttsEnabled
+            ? <Volume2 size={16} color={dark.mutedForeground} />
+            : <VolumeX size={16} color={dark.mutedForeground} />}
+        </TouchableOpacity>
+        <TouchableOpacity onPress={endSession} style={styles.headerBtn}>
+          <X size={16} color={dark.mutedForeground} />
+        </TouchableOpacity>
       </View>
 
-      {/* Message list */}
+      {/* Messages */}
       <FlatList
         ref={listRef}
         data={messages}
-        keyExtractor={(m) => m.id}
+        keyExtractor={m => m.id}
         contentContainerStyle={styles.listContent}
         renderItem={({ item }) => (
-          <View
-            style={[
-              styles.bubble,
-              item.role === 'user' ? styles.bubbleUser : styles.bubbleAssistant,
-            ]}
-          >
-            <Text
-              style={[
-                styles.bubbleText,
-                item.role === 'user' ? styles.bubbleTextUser : styles.bubbleTextAssistant,
-              ]}
-            >
-              {item.content}
-            </Text>
+          <View style={[styles.messageRow, item.role === 'user' ? styles.messageRowUser : styles.messageRowAssistant]}>
+            {item.role === 'assistant' && (
+              <View style={styles.msgAvatar}>
+                <Text style={{ fontSize: 14 }}>{therapist.avatarName}</Text>
+              </View>
+            )}
+            <View style={[styles.bubble, item.role === 'user' ? styles.bubbleUser : styles.bubbleAssistant]}>
+              <Text style={[styles.bubbleText, item.role === 'user' ? styles.bubbleTextUser : styles.bubbleTextAssistant]}>
+                {item.content}
+              </Text>
+            </View>
           </View>
         )}
-        ListEmptyComponent={
-          <View style={styles.emptyWrap}>
-            <Text style={styles.emptyEmoji}>{therapist.avatarName}</Text>
-            <Text style={styles.emptyText}>
-              {`Hi, I'm ${therapist.name}. ${topic ? `I see you'd like to talk about "${topic}". ` : ''}How are you feeling today?`}
-            </Text>
-          </View>
-        }
         ListFooterComponent={
           loading ? (
             <View style={styles.typingRow}>
-              <ActivityIndicator size="small" color={dark.primary} />
-              <Text style={styles.typingText}>{therapist.name} is typing…</Text>
+              <View style={styles.msgAvatar}>
+                <Text style={{ fontSize: 14 }}>{therapist.avatarName}</Text>
+              </View>
+              <View style={styles.typingBubble}>
+                <ActivityIndicator size="small" color={dark.primary} />
+              </View>
             </View>
           ) : null
         }
       />
 
-      {/* Voice / text toggle */}
-      <View style={styles.modeRow}>
-        <TouchableOpacity
-          style={[styles.modeBtn, !voiceMode && styles.modeBtnActive]}
-          onPress={() => { setVoiceMode(false); speech.stopSpeaking(); speech.stopListening(); }}
-        >
-          <Text style={[styles.modeBtnText, !voiceMode && styles.modeBtnTextActive]}>Text</Text>
-        </TouchableOpacity>
-        {speech.sttAvailable && (
-          <TouchableOpacity
-            style={[styles.modeBtn, voiceMode && styles.modeBtnActive]}
-            onPress={() => setVoiceMode(true)}
-          >
-            <Text style={[styles.modeBtnText, voiceMode && styles.modeBtnTextActive]}>Voice</Text>
-          </TouchableOpacity>
-        )}
-      </View>
+      {/* Error */}
+      {error && (
+        <Animated.View entering={FadeIn} style={styles.errorRow}>
+          <AlertTriangle size={14} color={dark.destructive} />
+          <Text style={styles.errorText}>{error}</Text>
+        </Animated.View>
+      )}
 
-      {/* Input bar */}
-      <View style={styles.inputBar}>
-        {voiceMode ? (
+      {/* Input area */}
+      {mode === 'voice' ? (
+        <View style={styles.voiceArea}>
+          <Text style={styles.voiceStateText}>
+            {isListening ? 'Listening…' : loading ? `${therapist.name} is thinking…` : `Tap to talk with ${therapist.name}`}
+          </Text>
+          <View style={styles.voiceControls}>
+            <TouchableOpacity onPress={() => { speech.stopSpeaking?.(); setMode('text'); }} style={styles.voiceControlBtn}>
+              <Text style={styles.voiceControlLabel}>⌨️</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={toggleMic}
+              disabled={loading}
+              style={[styles.micBtn, isListening ? styles.micBtnListening : null]}
+            >
+              {isListening
+                ? <MicOff size={28} color="#fff" />
+                : <Mic size={28} color="#fff" />}
+              {isListening && (
+                <>
+                  <View style={[StyleSheet.absoluteFill, styles.micRipple1]} />
+                  <View style={[StyleSheet.absoluteFill, styles.micRipple2]} />
+                </>
+              )}
+            </TouchableOpacity>
+            <View style={styles.voiceControlBtn} />
+          </View>
+        </View>
+      ) : (
+        <View style={styles.inputBar}>
           <TouchableOpacity
-            style={[styles.micBtn, speech.state === 'listening' && styles.micBtnActive]}
-            onPress={toggleMic}
+            onPress={() => { setMode('voice'); }}
+            style={styles.inputMicBtn}
           >
-            <Text style={styles.micBtnText}>
-              {speech.state === 'listening' ? '🔴' : '🎙️'}
-            </Text>
+            <Mic size={18} color={dark.mutedForeground} />
           </TouchableOpacity>
-        ) : (
           <TextInput
             style={styles.textInput}
-            placeholder="Share what's on your mind…"
+            placeholder={`Message ${therapist.name}…`}
             placeholderTextColor={dark.mutedForeground}
             value={input}
             onChangeText={setInput}
             multiline
             maxLength={1000}
-            returnKeyType="send"
-            onSubmitEditing={sendMessage}
+            onSubmitEditing={() => sendMessage(input)}
             blurOnSubmit={false}
           />
-        )}
-        <TouchableOpacity
-          style={[styles.sendBtn, (!input.trim() || loading) && styles.sendBtnDisabled]}
-          onPress={sendMessage}
-          disabled={!input.trim() || loading}
-        >
-          <Text style={styles.sendBtnText}>↑</Text>
-        </TouchableOpacity>
-      </View>
-      {voiceMode && speech.partial ? (
-        <Text style={styles.partialText}>{speech.partial}</Text>
-      ) : null}
+          <TouchableOpacity
+            onPress={() => sendMessage(input)}
+            disabled={!input.trim() || loading}
+            style={[styles.sendBtn, (!input.trim() || loading) && styles.sendBtnDisabled]}
+          >
+            <Send size={16} color="#fff" />
+          </TouchableOpacity>
+        </View>
+      )}
 
-      <Text style={styles.disclaimer}>
-        Not a substitute for professional mental health care.
-      </Text>
+      <Text style={styles.disclaimer}>Not a substitute for professional mental health care.</Text>
     </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: dark.background },
+
   header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingTop: 52,
-    paddingBottom: 12,
-    paddingHorizontal: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: dark.border,
+    flexDirection: 'row', alignItems: 'center', gap: 10,
+    paddingTop: 52, paddingBottom: 12, paddingHorizontal: 14,
+    borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.06)',
   },
-  backBtn: { width: 60 },
-  backText: { color: dark.primary, fontSize: 16 },
-  headerCenter: { flex: 1, alignItems: 'center', flexDirection: 'row', justifyContent: 'center', gap: 8 },
-  headerEmoji: { fontSize: 24 },
-  headerName: { fontSize: 16, fontWeight: '700', color: dark.foreground, fontFamily: 'PlayfairDisplay_700Bold' },
-  listContent: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 8 },
-  bubble: {
-    maxWidth: '80%',
-    borderRadius: 18,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    marginBottom: 8,
+  headerBtn: {
+    width: 36, height: 36, borderRadius: 10,
+    backgroundColor: 'rgba(255,255,255,0.06)',
+    alignItems: 'center', justifyContent: 'center',
   },
-  bubbleUser: {
-    alignSelf: 'flex-end',
-    backgroundColor: dark.primary,
+  headerAvatar: {
+    width: 36, height: 36, borderRadius: 18,
+    backgroundColor: 'rgba(139,92,246,0.12)',
+    borderWidth: 1, borderColor: 'rgba(139,92,246,0.25)',
+    alignItems: 'center', justifyContent: 'center',
   },
+  headerEmoji: { fontSize: 18 },
+  headerName: { fontSize: 14, fontWeight: '600', color: dark.foreground },
+  headerSub: { fontSize: 10, color: dark.mutedForeground },
+
+  listContent: { paddingHorizontal: 14, paddingTop: 16, paddingBottom: 8, gap: 10 },
+  messageRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
+  messageRowUser: { justifyContent: 'flex-end' },
+  messageRowAssistant: { justifyContent: 'flex-start' },
+  msgAvatar: {
+    width: 28, height: 28, borderRadius: 14,
+    backgroundColor: 'rgba(139,92,246,0.1)',
+    borderWidth: 1, borderColor: 'rgba(139,92,246,0.2)',
+    alignItems: 'center', justifyContent: 'center',
+  },
+  bubble: { maxWidth: '78%', borderRadius: 18, paddingHorizontal: 14, paddingVertical: 10 },
+  bubbleUser: { backgroundColor: dark.primary, borderBottomRightRadius: 6 },
   bubbleAssistant: {
-    alignSelf: 'flex-start',
-    backgroundColor: dark.card,
-    borderWidth: 1,
-    borderColor: dark.border,
+    backgroundColor: 'rgba(255,255,255,0.06)',
+    borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)',
+    borderBottomLeftRadius: 6,
   },
-  bubbleText: { fontSize: 14, lineHeight: 20 },
+  bubbleText: { fontSize: 14, lineHeight: 22 },
   bubbleTextUser: { color: '#fff' },
   bubbleTextAssistant: { color: dark.foreground },
-  emptyWrap: {
-    alignItems: 'center',
-    paddingTop: 60,
-    paddingHorizontal: 32,
-    gap: 16,
+
+  typingRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, paddingBottom: 4 },
+  typingBubble: {
+    backgroundColor: 'rgba(255,255,255,0.06)',
+    borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)',
+    borderRadius: 18, borderBottomLeftRadius: 6,
+    paddingHorizontal: 16, paddingVertical: 12,
   },
-  emptyEmoji: { fontSize: 56 },
-  emptyText: { fontSize: 15, color: dark.mutedForeground, textAlign: 'center', lineHeight: 24 },
-  typingRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 4, paddingTop: 4, paddingBottom: 8 },
-  typingText: { fontSize: 12, color: dark.mutedForeground, fontStyle: 'italic' },
+
+  errorRow: {
+    flexDirection: 'row', alignItems: 'center', gap: 8,
+    marginHorizontal: 14, marginBottom: 8,
+    backgroundColor: 'rgba(220,38,38,0.08)',
+    borderRadius: 12, padding: 10,
+    borderWidth: 1, borderColor: 'rgba(220,38,38,0.2)',
+  },
+  errorText: { fontSize: 12, color: dark.destructive, flex: 1 },
+
+  voiceArea: {
+    paddingHorizontal: 16, paddingTop: 12, paddingBottom: 16,
+  },
+  voiceStateText: {
+    textAlign: 'center', fontSize: 14, color: dark.mutedForeground,
+    fontWeight: '500', marginBottom: 20,
+  },
+  voiceControls: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 24 },
+  voiceControlBtn: { width: 48, height: 48 },
+  voiceControlLabel: { fontSize: 24, textAlign: 'center', lineHeight: 48 },
+  micBtn: {
+    width: 80, height: 80, borderRadius: 40,
+    backgroundColor: dark.primary,
+    alignItems: 'center', justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  micBtnListening: { backgroundColor: dark.accent },
+  micRipple1: {
+    borderRadius: 40, borderWidth: 2, borderColor: 'rgba(139,92,246,0.3)',
+    transform: [{ scale: 1.3 }],
+  },
+  micRipple2: {
+    borderRadius: 40, borderWidth: 2, borderColor: 'rgba(139,92,246,0.15)',
+    transform: [{ scale: 1.6 }],
+  },
+
   inputBar: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    paddingHorizontal: 12,
-    paddingTop: 8,
-    paddingBottom: 8,
-    borderTopWidth: 1,
-    borderTopColor: dark.border,
+    flexDirection: 'row', alignItems: 'flex-end',
+    paddingHorizontal: 12, paddingTop: 8, paddingBottom: 8,
+    borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.06)',
     gap: 8,
   },
+  inputMicBtn: {
+    width: 40, height: 40, borderRadius: 12,
+    backgroundColor: 'rgba(255,255,255,0.06)',
+    alignItems: 'center', justifyContent: 'center',
+  },
   textInput: {
-    flex: 1,
-    backgroundColor: dark.muted,
-    borderRadius: 20,
-    paddingHorizontal: 16,
-    paddingTop: 10,
-    paddingBottom: 10,
-    fontSize: 14,
-    color: dark.foreground,
-    maxHeight: 120,
+    flex: 1, backgroundColor: 'rgba(255,255,255,0.06)',
+    borderRadius: 18, paddingHorizontal: 14, paddingTop: 10,
+    paddingBottom: 10, fontSize: 14, color: dark.foreground, maxHeight: 120,
+    borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)',
   },
   sendBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 40, height: 40, borderRadius: 12,
     backgroundColor: dark.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignItems: 'center', justifyContent: 'center',
   },
   sendBtnDisabled: { opacity: 0.4 },
-  sendBtnText: { color: '#fff', fontSize: 20, fontWeight: '700', lineHeight: 22 },
-  modeRow: { flexDirection: 'row', gap: 8, paddingHorizontal: 12, paddingTop: 6 },
-  modeBtn: { paddingHorizontal: 14, paddingVertical: 5, borderRadius: 12, backgroundColor: dark.muted },
-  modeBtnActive: { backgroundColor: dark.primary },
-  modeBtnText: { fontSize: 12, color: dark.mutedForeground, fontWeight: '600' },
-  modeBtnTextActive: { color: '#fff' },
-  micBtn: { flex: 1, height: 48, borderRadius: 24, backgroundColor: dark.muted, alignItems: 'center', justifyContent: 'center' },
-  micBtnActive: { backgroundColor: dark.primary + '33' },
-  micBtnText: { fontSize: 28 },
-  partialText: { fontSize: 12, color: dark.mutedForeground, fontStyle: 'italic', paddingHorizontal: 16, paddingBottom: 4 },
+
   disclaimer: {
-    fontSize: 10,
-    color: dark.mutedForeground,
-    textAlign: 'center',
-    paddingBottom: 8,
-    paddingTop: 2,
+    fontSize: 10, color: dark.mutedForeground,
+    textAlign: 'center', paddingBottom: 8, paddingTop: 2,
   },
 });

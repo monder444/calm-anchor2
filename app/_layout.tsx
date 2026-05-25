@@ -1,6 +1,5 @@
 import { useEffect } from 'react';
-import { View } from 'react-native';
-import { Stack, useRouter, useSegments } from 'expo-router';
+import { Stack, useRouter, useSegments, useRootNavigationState } from 'expo-router';
 import { useFonts } from 'expo-font';
 import {
   PlusJakartaSans_300Light,
@@ -26,12 +25,13 @@ function NavigationGuard() {
   const { onboarded } = useAppState();
   const router = useRouter();
   const segments = useSegments();
+  const navigationState = useRootNavigationState();
 
   useEffect(() => {
+    if (!navigationState?.key) return; // navigation not ready yet
     if (authLoading) return;
 
     const inAuth = segments[0] === '(auth)';
-    const inTabs = segments[0] === '(tabs)';
     const inOnboarding = segments[0] === 'onboarding';
 
     if (!session && !inAuth) {
@@ -41,13 +41,13 @@ function NavigationGuard() {
     } else if (session && onboarded && (inAuth || inOnboarding)) {
       router.replace('/(tabs)');
     }
-  }, [session, authLoading, onboarded, segments]);
+  }, [navigationState?.key, session, authLoading, onboarded, segments]);
 
   return null;
 }
 
 export default function RootLayout() {
-  const [fontsLoaded] = useFonts({
+  const [fontsLoaded, fontError] = useFonts({
     PlusJakartaSans_300Light,
     PlusJakartaSans_400Regular,
     PlusJakartaSans_500Medium,
@@ -59,10 +59,10 @@ export default function RootLayout() {
   });
 
   useEffect(() => {
-    if (fontsLoaded) SplashScreen.hideAsync();
-  }, [fontsLoaded]);
+    if (fontsLoaded || fontError) SplashScreen.hideAsync();
+  }, [fontsLoaded, fontError]);
 
-  if (!fontsLoaded) return null;
+  if (!fontsLoaded && !fontError) return null;
 
   return (
     <AuthProvider>

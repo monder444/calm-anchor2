@@ -1,27 +1,59 @@
 import { useState } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity, KeyboardAvoidingView,
-  Platform, StyleSheet, ActivityIndicator, Alert,
+  Platform, StyleSheet, ScrollView, Alert,
 } from 'react-native';
+import Animated, { FadeInDown } from 'react-native-reanimated';
+import { LinearGradient } from 'expo-linear-gradient';
+import { Mail, Lock, User, ArrowRight, Eye, EyeOff } from 'lucide-react-native';
 import { useRouter } from 'expo-router';
 import { dark } from '../../theme/colors';
-import { GlassCard } from '../../components/ui/GlassCard';
-import { PremiumButton } from '../../components/ui/PremiumButton';
 import { AmbientOrbs } from '../../components/ui/AmbientOrbs';
 import { useAuth } from '../../hooks/use-auth';
 
-export default function Login() {
+type Mode = 'login' | 'signup' | 'forgot';
+
+export default function AuthScreen() {
   const router = useRouter();
-  const { signIn } = useAuth();
+  const { signIn, signUp, resetPassword } = useAuth();
+
+  const [mode, setMode] = useState<Mode>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [loading, setLoading] = useState(false);
+  const [displayName, setDisplayName] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
 
-  const handleSignIn = async () => {
-    if (!email || !password) return;
-    setLoading(true);
+  const subtitle = {
+    login: 'Welcome back. Sign in to continue.',
+    signup: 'Create your account to get started.',
+    forgot: 'Enter your email to reset your password.',
+  }[mode];
+
+  const handleSubmit = async () => {
+    if (!email) return;
+    setSubmitting(true);
+
+    if (mode === 'forgot') {
+      const { error } = await resetPassword(email.trim());
+      setSubmitting(false);
+      if (error) { Alert.alert('Error', error); return; }
+      Alert.alert('Email sent', 'Check your inbox for a reset link.');
+      setMode('login');
+      return;
+    }
+
+    if (mode === 'signup') {
+      const { error } = await signUp(email.trim(), password, displayName.trim());
+      if (error) { setSubmitting(false); Alert.alert('Sign Up Failed', error); return; }
+      const { error: signInError } = await signIn(email.trim(), password);
+      setSubmitting(false);
+      if (signInError) Alert.alert('Sign In Failed', signInError);
+      return;
+    }
+
     const { error } = await signIn(email.trim(), password);
-    setLoading(false);
+    setSubmitting(false);
     if (error) Alert.alert('Sign In Failed', error);
   };
 
@@ -31,70 +63,174 @@ export default function Login() {
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
       <AmbientOrbs />
-      <View style={styles.inner}>
-        <Text style={styles.logo}>⚓</Text>
-        <Text style={styles.title}>Calm Anchor</Text>
-        <Text style={styles.subtitle}>Your mental wellness companion</Text>
+      <ScrollView
+        contentContainerStyle={styles.scroll}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
+        {/* Logo + heading */}
+        <Animated.View entering={FadeInDown.delay(0).duration(500)} style={styles.header}>
+          <LinearGradient
+            colors={['#8b5cf6', '#7c3aed', '#9d4edd']}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={styles.logoBox}
+          >
+            <Text style={styles.logoLetter}>A</Text>
+          </LinearGradient>
+          <Text style={styles.title}>Calm Anchor</Text>
+          <Text style={styles.subtitle}>{subtitle}</Text>
+        </Animated.View>
 
-        <GlassCard style={styles.card}>
-          <TextInput
-            style={styles.input}
-            value={email}
-            onChangeText={setEmail}
-            placeholder="Email"
-            placeholderTextColor={dark.mutedForeground}
-            keyboardType="email-address"
-            autoCapitalize="none"
-            autoCorrect={false}
-          />
-          <TextInput
-            style={styles.input}
-            value={password}
-            onChangeText={setPassword}
-            placeholder="Password"
-            placeholderTextColor={dark.mutedForeground}
-            secureTextEntry
-          />
+        {/* Form */}
+        <Animated.View entering={FadeInDown.delay(100).duration(500)} style={styles.form}>
+          {mode === 'signup' && (
+            <View style={styles.inputWrapper}>
+              <User size={16} color={dark.mutedForeground} style={styles.inputIcon} />
+              <TextInput
+                style={styles.input}
+                value={displayName}
+                onChangeText={setDisplayName}
+                placeholder="Display name"
+                placeholderTextColor={dark.mutedForeground}
+                autoCapitalize="words"
+                autoCorrect={false}
+              />
+            </View>
+          )}
 
-          <PremiumButton
-            label={loading ? 'Signing in…' : 'Sign In'}
-            onPress={handleSignIn}
-            disabled={loading || !email || !password}
-            style={styles.btn}
-          />
+          <View style={styles.inputWrapper}>
+            <Mail size={16} color={dark.mutedForeground} style={styles.inputIcon} />
+            <TextInput
+              style={styles.input}
+              value={email}
+              onChangeText={setEmail}
+              placeholder="Email"
+              placeholderTextColor={dark.mutedForeground}
+              keyboardType="email-address"
+              autoCapitalize="none"
+              autoCorrect={false}
+            />
+          </View>
 
-          <TouchableOpacity onPress={() => router.push('/(auth)/reset-password')}>
-            <Text style={styles.link}>Forgot password?</Text>
+          {mode !== 'forgot' && (
+            <View style={styles.inputWrapper}>
+              <Lock size={16} color={dark.mutedForeground} style={styles.inputIcon} />
+              <TextInput
+                style={[styles.input, styles.inputWithTrail]}
+                value={password}
+                onChangeText={setPassword}
+                placeholder="Password"
+                placeholderTextColor={dark.mutedForeground}
+                secureTextEntry={!showPassword}
+                autoCapitalize="none"
+              />
+              <TouchableOpacity onPress={() => setShowPassword(v => !v)} style={styles.eyeBtn}>
+                {showPassword
+                  ? <EyeOff size={16} color={dark.mutedForeground} />
+                  : <Eye size={16} color={dark.mutedForeground} />
+                }
+              </TouchableOpacity>
+            </View>
+          )}
+
+          {mode === 'login' && (
+            <TouchableOpacity onPress={() => setMode('forgot')}>
+              <Text style={styles.forgotLink}>Forgot password?</Text>
+            </TouchableOpacity>
+          )}
+
+          {/* Submit button */}
+          <TouchableOpacity
+            onPress={handleSubmit}
+            disabled={submitting || !email || (mode !== 'forgot' && !password)}
+            activeOpacity={0.85}
+          >
+            <LinearGradient
+              colors={submitting || !email || (mode !== 'forgot' && !password)
+                ? ['#4a3070', '#3b2760']
+                : ['#8b5cf6', '#7c3aed', '#9d4edd']}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 0 }}
+              style={styles.submitBtn}
+            >
+              <Text style={styles.submitLabel}>
+                {submitting ? 'Please wait…'
+                  : mode === 'login' ? 'Sign In'
+                  : mode === 'signup' ? 'Create Account'
+                  : 'Send Reset Link'}
+              </Text>
+              {!submitting && <ArrowRight size={16} color="#fff" />}
+            </LinearGradient>
           </TouchableOpacity>
-        </GlassCard>
+        </Animated.View>
 
-        <TouchableOpacity onPress={() => router.push('/(auth)/register')}>
-          <Text style={styles.registerLink}>Don't have an account? <Text style={styles.registerLinkBold}>Sign Up</Text></Text>
-        </TouchableOpacity>
-      </View>
+        {/* Footer toggle */}
+        <Animated.View entering={FadeInDown.delay(200).duration(500)} style={styles.footer}>
+          {mode === 'login' && (
+            <Text style={styles.footerText}>
+              Don't have an account?{' '}
+              <Text style={styles.footerLink} onPress={() => setMode('signup')}>Sign up</Text>
+            </Text>
+          )}
+          {(mode === 'signup' || mode === 'forgot') && (
+            <Text style={styles.footerText}>
+              Already have an account?{' '}
+              <Text style={styles.footerLink} onPress={() => setMode('login')}>Sign in</Text>
+            </Text>
+          )}
+        </Animated.View>
+      </ScrollView>
     </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: dark.background },
-  inner: { flex: 1, justifyContent: 'center', paddingHorizontal: 24, gap: 16 },
-  logo: { fontSize: 48, textAlign: 'center' },
-  title: { fontSize: 32, fontWeight: '700', color: dark.foreground, textAlign: 'center', fontFamily: 'PlayfairDisplay_700Bold' },
-  subtitle: { fontSize: 14, color: dark.mutedForeground, textAlign: 'center', marginBottom: 8 },
-  card: { padding: 24, gap: 12 },
-  input: {
-    backgroundColor: dark.muted,
-    borderRadius: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 13,
-    color: dark.foreground,
-    fontSize: 15,
-    borderWidth: 1,
-    borderColor: dark.border,
+  scroll: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: 24, paddingVertical: 48 },
+
+  header: { alignItems: 'center', marginBottom: 40 },
+  logoBox: {
+    width: 64, height: 64, borderRadius: 20,
+    alignItems: 'center', justifyContent: 'center', marginBottom: 20,
   },
-  btn: { marginTop: 4 },
-  link: { color: dark.primary, fontSize: 13, textAlign: 'center', marginTop: 4 },
-  registerLink: { color: dark.mutedForeground, fontSize: 14, textAlign: 'center' },
-  registerLinkBold: { color: dark.primary, fontWeight: '700' },
+  logoLetter: {
+    fontSize: 28, fontWeight: '700', color: '#fff',
+    fontFamily: 'PlayfairDisplay_700Bold',
+  },
+  title: {
+    fontSize: 30, fontWeight: '700', color: dark.foreground,
+    fontFamily: 'PlayfairDisplay_700Bold', letterSpacing: -0.5, marginBottom: 10,
+  },
+  subtitle: { fontSize: 14, color: dark.mutedForeground, textAlign: 'center', lineHeight: 20 },
+
+  form: { gap: 12 },
+  inputWrapper: {
+    flexDirection: 'row', alignItems: 'center',
+    backgroundColor: 'rgba(139,92,246,0.08)',
+    borderRadius: 16, borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)',
+    paddingHorizontal: 16,
+  },
+  inputIcon: { marginRight: 10 },
+  input: {
+    flex: 1, paddingVertical: 16, fontSize: 14,
+    color: dark.foreground,
+  },
+  inputWithTrail: { paddingRight: 8 },
+  eyeBtn: { padding: 4 },
+
+  forgotLink: {
+    fontSize: 12, color: dark.primary, fontWeight: '600', marginLeft: 2, marginTop: 2,
+  },
+
+  submitBtn: {
+    borderRadius: 16, paddingVertical: 16,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
+    marginTop: 4,
+  },
+  submitLabel: { color: '#fff', fontSize: 15, fontWeight: '600' },
+
+  footer: { alignItems: 'center', marginTop: 32 },
+  footerText: { fontSize: 14, color: dark.mutedForeground },
+  footerLink: { color: dark.primary, fontWeight: '700' },
 });
