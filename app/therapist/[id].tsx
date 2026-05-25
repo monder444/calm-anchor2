@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet } from 'react-native';
+import { View, Text, Image, ScrollView, TouchableOpacity, StyleSheet } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import Animated, { FadeInDown, FadeIn } from 'react-native-reanimated';
 import { ArrowLeft, AlertTriangle, Mic, MessageCircle } from 'lucide-react-native';
@@ -65,7 +65,7 @@ export default function TherapistIntroScreen() {
         {/* Avatar + greeting */}
         <Animated.View entering={FadeIn.duration(500)} style={styles.avatarSection}>
           <View style={styles.avatarCircle}>
-            <Text style={styles.avatarEmoji}>{therapist.avatarName}</Text>
+            <Image source={{ uri: therapist.avatarUrl }} style={styles.avatarImg} />
           </View>
           <Text style={styles.greeting1}>{greetingFirst}</Text>
           {greetingRest ? (
@@ -148,13 +148,14 @@ function makeStyles(c: ColorScheme) {
 
     avatarSection: { alignItems: 'center', paddingVertical: 8 },
     avatarCircle: {
-      width: 100, height: 100, borderRadius: 50,
+      width: 104, height: 104, borderRadius: 52,
       backgroundColor: 'rgba(139,92,246,0.12)',
-      borderWidth: 2, borderColor: 'rgba(139,92,246,0.25)',
+      borderWidth: 3, borderColor: 'rgba(139,92,246,0.35)',
       alignItems: 'center', justifyContent: 'center',
       marginBottom: 16,
+      overflow: 'hidden',
     },
-    avatarEmoji: { fontSize: 48 },
+    avatarImg: { width: 104, height: 104, borderRadius: 52 },
     greeting1: {
       fontSize: 22, fontWeight: '700', color: c.foreground,
       fontFamily: 'PlayfairDisplay_700Bold', textAlign: 'center', marginBottom: 6,

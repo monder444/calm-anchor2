@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import {
-  View, Text, TextInput, TouchableOpacity, FlatList,
+  View, Text, Image, TextInput, TouchableOpacity, FlatList,
   KeyboardAvoidingView, Platform, StyleSheet, ActivityIndicator,
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -13,14 +13,29 @@ import CrisisCard from '../../../components/CrisisCard';
 import { supabase } from '../../../lib/supabase';
 import { useAuth } from '../../../hooks/use-auth';
 import { useSpeech } from '../../../hooks/use-speech';
+import { callGemini } from '../../../lib/gemini-client';
 import { useColors } from '../../../hooks/use-colors';
 import type { ColorScheme } from '../../../theme/colors';
+
+const BASE_SYSTEM = `You are a supportive AI companion in a mental wellness app called Calm Anchor.
+You are NOT a licensed therapist. NEVER diagnose conditions, prescribe treatments, or claim to replace professional mental health care.
+Be warm, empathetic, and evidence-informed. Keep responses concise (2-4 sentences unless the user clearly needs more).
+If the user expresses hopelessness, self-harm ideation, or mentions suicide, immediately and compassionately direct them to call or text 988.`;
 
 interface Message {
   id: string;
   role: 'user' | 'assistant';
   content: string;
   fromVoice?: boolean;
+}
+
+function TherapistAvatar({ uri, size, style }: { uri: string; size: number; style?: object }) {
+  return (
+    <Image
+      source={{ uri }}
+      style={[{ width: size, height: size, borderRadius: size / 2 }, style]}
+    />
+  );
 }
 
 export default function TherapistChatScreen() {
@@ -42,10 +57,12 @@ export default function TherapistChatScreen() {
   const listRef = useRef<FlatList<Message>>(null);
   const speech = useSpeech();
 
+  const systemPrompt = therapist
+    ? `${BASE_SYSTEM}\n\nYour name is ${therapist.name}. Your approach: ${therapist.approach}. ${therapist.systemPromptHint}${topic ? `\n\nThe user's current focus: ${topic}.` : ''}`
+    : BASE_SYSTEM;
+
   useEffect(() => {
     if (!session?.user?.id || !therapist) return;
-    const systemPrompt = `You are ${therapist.name}, a supportive AI wellness companion. Approach: ${therapist.approach}. ${therapist.description}${topic ? ` The user's current focus is: ${topic}.` : ''} You are not a licensed therapist. Never diagnose or prescribe. If a user expresses suicidal ideation or self-harm intent, respond with compassion and direct them to call or text 988.`;
-
     (async () => {
       const { data } = await supabase
         .from('therapist_sessions')
@@ -54,13 +71,11 @@ export default function TherapistChatScreen() {
         .single();
       if (data) {
         setSessionId(data.id);
-        if (!messages.length) {
-          const greeting = topic
-            ? `${therapist.name}: I see you'd like to talk about **${topic}**. I'm here for you — take your time.`
-            : `Hi, I'm ${therapist.name}. ${topic ? `Let's talk about "${topic}".` : 'How are you feeling today?'}`;
-          setMessages([{ id: 'intro', role: 'assistant', content: greeting }]);
-          if (ttsEnabled && voiceModeParam === '1') speech.speak(greeting);
-        }
+        const greeting = topic
+          ? `Hi! I see you'd like to talk about **${topic}**. I'm here for you — take your time.`
+          : `Hi, I'm ${therapist.name}. How are you feeling right now?`;
+        setMessages([{ id: 'intro', role: 'assistant', content: greeting }]);
+        if (ttsEnabled && voiceModeParam === '1') speech.speak(greeting);
       }
     })();
   }, [session?.user?.id, id]);
@@ -100,42 +115,30 @@ export default function TherapistChatScreen() {
     }
 
     const userMsg: Message = { id: Date.now().toString(), role: 'user', content: trimmed, fromVoice };
-    setMessages(prev => [...prev, userMsg]);
+    const nextMessages = [...messages, userMsg];
+    setMessages(nextMessages);
     setInput('');
     setLoading(true);
     setError(null);
-    await persistMessage('user', trimmed);
+    persistMessage('user', trimmed);
 
     try {
-      const { data: sessionData } = await supabase.auth.getSession();
-      const token = sessionData.session?.access_token;
-      const history = messages.map(m => ({ role: m.role, content: m.content }));
-      history.push({ role: 'user', content: trimmed });
+      const history = nextMessages.map(m => ({ role: m.role, content: m.content }));
+      const reply = await callGemini(systemPrompt, history);
 
-      const response = await fetch(
-        `${process.env.EXPO_PUBLIC_SUPABASE_URL}/functions/v1/therapist-chat`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-          body: JSON.stringify({ therapistId: id, messages: history, sessionId }),
-        },
-      );
-
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const data = await response.json();
-
-      if (data.crisis) { setCrisis(true); return; }
-
-      const assistantMsg: Message = { id: (Date.now() + 1).toString(), role: 'assistant', content: data.content ?? '' };
+      const assistantMsg: Message = { id: (Date.now() + 1).toString(), role: 'assistant', content: reply };
       setMessages(prev => [...prev, assistantMsg]);
-      await persistMessage('assistant', assistantMsg.content);
-      if (ttsEnabled && (mode === 'voice' || fromVoice)) speech.speak(assistantMsg.content);
-    } catch {
-      setError("I'm having trouble connecting right now. Please try again.");
+      persistMessage('assistant', reply);
+      if (ttsEnabled && (mode === 'voice' || fromVoice)) speech.speak(reply);
+    } catch (err: any) {
+      const msg = err?.message?.includes('EXPO_PUBLIC_GEMINI_API_KEY')
+        ? 'Add your Gemini API key to .env (EXPO_PUBLIC_GEMINI_API_KEY). Get one free at aistudio.google.com'
+        : "I'm having trouble connecting right now. Please try again.";
+      setError(msg);
     } finally {
       setLoading(false);
     }
-  }, [input, loading, messages, id, sessionId, persistMessage, ttsEnabled, mode, speech]);
+  }, [loading, messages, systemPrompt, persistMessage, ttsEnabled, mode, speech]);
 
   const toggleMic = useCallback(() => {
     if (speech.state === 'listening') {
@@ -173,9 +176,7 @@ export default function TherapistChatScreen() {
         <TouchableOpacity onPress={() => router.back()} style={styles.headerBtn}>
           <ArrowLeft size={16} color={c.foreground} />
         </TouchableOpacity>
-        <View style={styles.headerAvatar}>
-          <Text style={styles.headerEmoji}>{therapist.avatarName}</Text>
-        </View>
+        <TherapistAvatar uri={therapist.avatarUrl} size={36} style={styles.headerAvatarImg} />
         <View style={{ flex: 1 }}>
           <Text style={styles.headerName}>{therapist.name}</Text>
           <Text style={styles.headerSub}>{therapist.approach}</Text>
@@ -202,9 +203,7 @@ export default function TherapistChatScreen() {
         renderItem={({ item }) => (
           <View style={[styles.messageRow, item.role === 'user' ? styles.messageRowUser : styles.messageRowAssistant]}>
             {item.role === 'assistant' && (
-              <View style={styles.msgAvatar}>
-                <Text style={{ fontSize: 14 }}>{therapist.avatarName}</Text>
-              </View>
+              <TherapistAvatar uri={therapist.avatarUrl} size={28} style={styles.msgAvatarImg} />
             )}
             <View style={[styles.bubble, item.role === 'user' ? styles.bubbleUser : styles.bubbleAssistant]}>
               <Text style={[styles.bubbleText, item.role === 'user' ? styles.bubbleTextUser : styles.bubbleTextAssistant]}>
@@ -216,9 +215,7 @@ export default function TherapistChatScreen() {
         ListFooterComponent={
           loading ? (
             <View style={styles.typingRow}>
-              <View style={styles.msgAvatar}>
-                <Text style={{ fontSize: 14 }}>{therapist.avatarName}</Text>
-              </View>
+              <TherapistAvatar uri={therapist.avatarUrl} size={28} style={styles.msgAvatarImg} />
               <View style={styles.typingBubble}>
                 <ActivityIndicator size="small" color={c.primary} />
               </View>
@@ -308,13 +305,9 @@ function makeStyles(c: ColorScheme) {
       backgroundColor: c.muted,
       alignItems: 'center', justifyContent: 'center',
     },
-    headerAvatar: {
-      width: 36, height: 36, borderRadius: 18,
-      backgroundColor: 'rgba(139,92,246,0.12)',
-      borderWidth: 1, borderColor: 'rgba(139,92,246,0.25)',
-      alignItems: 'center', justifyContent: 'center',
+    headerAvatarImg: {
+      borderWidth: 2, borderColor: 'rgba(139,92,246,0.35)',
     },
-    headerEmoji: { fontSize: 18 },
     headerName: { fontSize: 14, fontWeight: '600', color: c.foreground },
     headerSub: { fontSize: 10, color: c.mutedForeground },
 
@@ -322,11 +315,8 @@ function makeStyles(c: ColorScheme) {
     messageRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
     messageRowUser: { justifyContent: 'flex-end' },
     messageRowAssistant: { justifyContent: 'flex-start' },
-    msgAvatar: {
-      width: 28, height: 28, borderRadius: 14,
-      backgroundColor: 'rgba(139,92,246,0.1)',
+    msgAvatarImg: {
       borderWidth: 1, borderColor: 'rgba(139,92,246,0.2)',
-      alignItems: 'center', justifyContent: 'center',
     },
     bubble: { maxWidth: '78%', borderRadius: 18, paddingHorizontal: 14, paddingVertical: 10 },
     bubbleUser: { backgroundColor: c.primary, borderBottomRightRadius: 6 },

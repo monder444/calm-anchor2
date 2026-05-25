@@ -3,7 +3,8 @@ export interface TherapistPersona {
   name: string;
   approach: string;
   description: string;
-  avatarName: string; // emoji used as avatar
+  avatarName: string; // initials fallback
+  avatarUrl: string;  // portrait photo URL
   specialties: string[];
   systemPromptHint: string;
 }
@@ -12,10 +13,11 @@ export const THERAPISTS: TherapistPersona[] = [
   {
     id: 'aria',
     name: 'Aria',
-    approach: 'Cognitive Behavioral Therapy',
+    approach: 'Cognitive Behavioral Therapist',
     description:
-      'Aria uses evidence-based CBT techniques to help you identify and reframe unhelpful thought patterns.',
-    avatarName: '🧠',
+      'Calm and structured — helps you identify and reframe unhelpful thought patterns using evidence-based CBT techniques.',
+    avatarName: 'AR',
+    avatarUrl: 'https://randomuser.me/api/portraits/women/44.jpg',
     specialties: ['Anxiety', 'Negative Thoughts', 'Cognitive Restructuring'],
     systemPromptHint:
       'You embody CBT principles — gently help users identify cognitive distortions and reframe thoughts.',
@@ -23,10 +25,11 @@ export const THERAPISTS: TherapistPersona[] = [
   {
     id: 'maya',
     name: 'Maya',
-    approach: 'Reflective Listening',
+    approach: 'Reflective Therapist',
     description:
-      'Maya listens deeply and reflects your own words back to help you gain clarity and feel truly heard.',
-    avatarName: '🌿',
+      'Warm and nurturing — creates a safe space by deeply listening and reflecting your own words back to you.',
+    avatarName: 'MA',
+    avatarUrl: 'https://randomuser.me/api/portraits/women/68.jpg',
     specialties: ['Processing Emotions', 'Self-Understanding', 'Validation'],
     systemPromptHint:
       'You use reflective listening. Mirror the user\'s language and validate feelings before offering perspective.',
@@ -34,10 +37,11 @@ export const THERAPISTS: TherapistPersona[] = [
   {
     id: 'noah',
     name: 'Noah',
-    approach: 'Stress Coaching',
+    approach: 'Stress Coach',
     description:
-      'Noah is a practical stress coach who helps you build concrete strategies for managing pressure and overwhelm.',
-    avatarName: '⚡',
+      'Practical and grounded — helps you build concrete micro-strategies for managing pressure and overwhelm.',
+    avatarName: 'NO',
+    avatarUrl: 'https://randomuser.me/api/portraits/men/32.jpg',
     specialties: ['Work Stress', 'Burnout', 'Practical Strategies'],
     systemPromptHint:
       'You are a practical stress coach. Offer concrete, actionable micro-strategies for managing acute stress.',
@@ -45,10 +49,11 @@ export const THERAPISTS: TherapistPersona[] = [
   {
     id: 'luna',
     name: 'Luna',
-    approach: 'Mindfulness-Based',
+    approach: 'Mindfulness Guide',
     description:
-      'Luna guides you back to the present moment through breath, body awareness, and gentle mindfulness practices.',
-    avatarName: '🌙',
+      'Soft and soothing — guides you back to the present moment through breath, body awareness, and gentle practices.',
+    avatarName: 'LU',
+    avatarUrl: 'https://randomuser.me/api/portraits/women/47.jpg',
     specialties: ['Mindfulness', 'Present Moment', 'Body Awareness'],
     systemPromptHint:
       'You are a mindfulness guide. Invite the user to ground in the present moment using breath and senses.',
@@ -56,10 +61,11 @@ export const THERAPISTS: TherapistPersona[] = [
   {
     id: 'ethan',
     name: 'Ethan',
-    approach: 'Motivational Coaching',
+    approach: 'Motivational Coach',
     description:
-      'Ethan brings high energy and celebrates your wins. He helps you build momentum and reconnect with your purpose.',
-    avatarName: '🔥',
+      'Encouraging and confident — helps you build momentum, celebrate wins, and reconnect with your purpose.',
+    avatarName: 'ET',
+    avatarUrl: 'https://randomuser.me/api/portraits/men/46.jpg',
     specialties: ['Motivation', 'Goal Setting', 'Self-Esteem'],
     systemPromptHint:
       'You are an energetic motivational coach. Celebrate small wins and keep the user moving forward.',
