@@ -74,6 +74,7 @@ export default function RootLayout() {
           <Stack.Screen name="onboarding" />
           <Stack.Screen name="vibescan" options={{ presentation: 'modal' }} />
           <Stack.Screen name="shield" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="profile-edit" options={{ presentation: 'transparentModal', animation: 'fade' }} />
           <Stack.Screen name="safety" />
           <Stack.Screen name="wearable" />
           <Stack.Screen name="meditations" />

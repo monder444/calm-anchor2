@@ -1,7 +1,9 @@
 import { useEffect, useMemo } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet } from 'react-native';
+import { View, Text, ScrollView, TouchableOpacity, Image, StyleSheet, Dimensions } from 'react-native';
 import { useRouter } from 'expo-router';
-import Animated, { FadeInDown } from 'react-native-reanimated';
+import Animated, {
+  FadeInDown, useSharedValue, withSpring, useAnimatedStyle,
+} from 'react-native-reanimated';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Svg, Circle } from 'react-native-svg';
 import {
@@ -9,11 +11,13 @@ import {
   Wind, Brain, Heart, Sun, type LucideIcon,
 } from 'lucide-react-native';
 import { useAppState } from '../../lib/app-state';
-import { useProfile } from '../../hooks/use-profile';
 import { classifyState, generateMockSnapshot, type MentalState } from '../../lib/stress-engine';
 import { useColors } from '../../hooks/use-colors';
 import type { ColorScheme } from '../../theme/colors';
 import { AmbientOrbs } from '../../components/ui/AmbientOrbs';
+
+const { width: SCREEN_W } = Dimensions.get('window');
+const TILE_SIZE = (SCREEN_W - 40 - 12) / 2; // 40 = 2×20 padding, 12 = gap between tiles
 
 function getGreeting() {
   const h = new Date().getHours();
@@ -23,10 +27,10 @@ function getGreeting() {
 }
 
 const CATEGORY_CARDS = [
-  { icon: Shield,  label: 'Panic Shield',  route: '/shield',           glow: 'rgba(245,158,11,0.35)',  iconColor: '#f59e0b', bg: 'rgba(245,158,11,0.12)' },
-  { icon: Scan,    label: 'VibeScan',      route: '/vibescan',         glow: 'rgba(139,92,246,0.35)',  iconColor: '#8b5cf6', bg: 'rgba(139,92,246,0.12)' },
-  { icon: Brain,   label: 'Meditations',   route: '/meditations',      glow: 'rgba(157,78,221,0.35)',  iconColor: '#9d4edd', bg: 'rgba(157,78,221,0.12)' },
-  { icon: Heart,   label: 'Mental Health', route: '/(tabs)/therapist', glow: 'rgba(67,97,238,0.35)',   iconColor: '#4361ee', bg: 'rgba(67,97,238,0.12)' },
+  { icon: Shield,  label: 'Panic Shield',  route: '/shield',           glow: 'rgba(245,158,11,0.4)',   iconColor: '#f59e0b', bg: 'rgba(245,158,11,0.14)' },
+  { icon: Scan,    label: 'VibeScan',      route: '/vibescan',         glow: 'rgba(139,92,246,0.4)',   iconColor: '#8b5cf6', bg: 'rgba(139,92,246,0.14)' },
+  { icon: Brain,   label: 'Meditations',   route: '/meditations',      glow: 'rgba(157,78,221,0.4)',   iconColor: '#9d4edd', bg: 'rgba(157,78,221,0.14)' },
+  { icon: Heart,   label: 'Mental Health', route: '/(tabs)/therapist', glow: 'rgba(67,97,238,0.4)',    iconColor: '#4361ee', bg: 'rgba(67,97,238,0.14)' },
 ];
 
 function getSuggestions(state: string): { icon: LucideIcon; label: string; desc: string; route: string }[] {
@@ -53,38 +57,54 @@ function getSuggestions(state: string): { icon: LucideIcon; label: string; desc:
 }
 
 function WellnessCircle({ value, c }: { value: number; c: ColorScheme }) {
-  const size = 56;
-  const r = 22;
+  const size = 80;
+  const r = 30;
   const circ = 2 * Math.PI * r;
   const progress = (value / 100) * circ;
   return (
     <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
       <Svg width={size} height={size} style={{ position: 'absolute', transform: [{ rotate: '-90deg' }] }}>
-        <Circle cx={size / 2} cy={size / 2} r={r} stroke="rgba(255,255,255,0.12)" strokeWidth={3} fill="none" />
+        <Circle cx={size / 2} cy={size / 2} r={r} stroke="rgba(255,255,255,0.08)" strokeWidth={4} fill="none" />
         <Circle
           cx={size / 2} cy={size / 2} r={r}
-          stroke={c.primary} strokeWidth={3} fill="none"
+          stroke={c.primary} strokeWidth={4} fill="none"
           strokeDasharray={`${progress} ${circ}`}
           strokeLinecap="round"
         />
       </Svg>
-      <Text style={{ fontSize: 11, fontWeight: '700', color: c.foreground }}>{value}%</Text>
+      <Text style={{ fontSize: 14, fontWeight: '700', color: c.foreground }}>{value}%</Text>
     </View>
   );
 }
 
-function CategoryCard({ icon: Icon, label, route, glow, iconColor, bg, c, styles }: typeof CATEGORY_CARDS[0] & { c: ColorScheme; styles: ReturnType<typeof makeStyles> }) {
+function CategoryCard({
+  icon: Icon, label, route, glow, iconColor, bg, c, styles,
+}: typeof CATEGORY_CARDS[0] & { c: ColorScheme; styles: ReturnType<typeof makeStyles> }) {
   const router = useRouter();
+  const scale = useSharedValue(1);
+  const animStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+
+  const onPressIn = () => { scale.value = withSpring(0.93, { damping: 14, stiffness: 280 }); };
+  const onPressOut = () => { scale.value = withSpring(1, { damping: 14, stiffness: 280 }); };
+
   return (
-    <TouchableOpacity onPress={() => router.push(route as any)} activeOpacity={0.8} style={styles.catCard}>
-      <View style={[StyleSheet.absoluteFill, { overflow: 'hidden', borderRadius: 24 }]}>
-        <View style={[styles.catGlow, { backgroundColor: glow }]} />
-      </View>
-      <View style={[styles.catIconBox, { backgroundColor: bg }]}>
-        <Icon size={32} color={iconColor} />
-      </View>
-      <Text style={[styles.catLabel, { color: c.foreground }]}>{label}</Text>
-    </TouchableOpacity>
+    <Animated.View style={animStyle}>
+      <TouchableOpacity
+        onPress={() => router.push(route as any)}
+        onPressIn={onPressIn}
+        onPressOut={onPressOut}
+        activeOpacity={1}
+        style={styles.catCard}
+      >
+        <View style={[StyleSheet.absoluteFill, { overflow: 'hidden', borderRadius: 24 }]}>
+          <View style={[styles.catGlow, { backgroundColor: glow }]} />
+        </View>
+        <View style={[styles.catIconBox, { backgroundColor: bg }]}>
+          <Icon size={32} color={iconColor} />
+        </View>
+        <Text style={[styles.catLabel, { color: c.foreground }]}>{label}</Text>
+      </TouchableOpacity>
+    </Animated.View>
   );
 }
 
@@ -97,10 +117,14 @@ const STATE_LABELS: Record<MentalState, string> = {
 
 export default function HomeScreen() {
   const router = useRouter();
-  const { currentState, setCurrentState, ghostMode, completedWins, sensitivity } = useAppState();
-  const { firstName, initials } = useProfile();
+  const { currentState, setCurrentState, ghostMode, completedWins, sensitivity, firstName, profilePhotoUri } = useAppState();
   const c = useColors();
   const styles = useMemo(() => makeStyles(c), [c]);
+
+  const displayName = ghostMode ? 'Welcome' : (firstName || 'Friend');
+  const initials = firstName
+    ? firstName.trim().split(' ').slice(0, 2).map(n => n[0]).join('').toUpperCase()
+    : '?';
 
   useEffect(() => {
     if (!currentState) {
@@ -124,12 +148,23 @@ export default function HomeScreen() {
         {/* Header */}
         <Animated.View entering={FadeInDown.delay(0).duration(400)} style={styles.header}>
           <View style={styles.headerLeft}>
-            <View style={styles.avatar}>
-              <Text style={styles.avatarText}>{initials}</Text>
-            </View>
+            <TouchableOpacity
+              onPress={() => router.push('/profile-edit' as any)}
+              activeOpacity={0.85}
+              style={styles.avatarBtn}
+            >
+              {profilePhotoUri ? (
+                <Image source={{ uri: profilePhotoUri }} style={styles.avatarImg} />
+              ) : (
+                <View style={styles.avatarPlaceholder}>
+                  <Text style={styles.avatarText}>{initials}</Text>
+                </View>
+              )}
+              <View style={styles.avatarEditBadge} />
+            </TouchableOpacity>
             <View>
               <Text style={styles.greeting}>{getGreeting()}</Text>
-              <Text style={styles.name}>{ghostMode ? 'Welcome' : firstName}</Text>
+              <Text style={styles.name}>{displayName}</Text>
             </View>
           </View>
           <TouchableOpacity onPress={() => router.push('/(tabs)/settings')} style={styles.settingsBtn}>
@@ -145,7 +180,7 @@ export default function HomeScreen() {
             style={styles.stateCard}
           >
             <View style={styles.stateCardTop}>
-              <Text style={styles.stateCardLabel}>{ghostMode ? 'Status' : 'Your Progress'}</Text>
+              <Text style={styles.stateCardLabel}>Status</Text>
               <Activity size={16} color={stateColor} />
             </View>
             <View style={styles.stateRow}>
@@ -154,7 +189,7 @@ export default function HomeScreen() {
                   {STATE_LABELS[stateKey as MentalState] ?? 'Balanced'}
                 </Text>
                 <Text style={styles.stateDesc}>
-                  {currentState?.description ?? "You're in a good place right now."}
+                  {currentState?.description ?? "You're in a good place right now. Keep it up."}
                 </Text>
               </View>
               <WellnessCircle value={wellness} c={c} />
@@ -172,18 +207,19 @@ export default function HomeScreen() {
         <Animated.View entering={FadeInDown.delay(120).duration(400)}>
           <Text style={styles.sectionTitle}>Quick Actions</Text>
           <View style={styles.grid}>
-            {CATEGORY_CARDS.map((card) => (
-              <CategoryCard
-                key={card.route}
-                {...card}
-                c={c}
-                styles={styles}
-                label={
-                  ghostMode && card.label === 'Panic Shield' ? 'Quick Action'
-                  : ghostMode && card.label === 'Mental Health' ? 'Journal'
-                  : card.label
-                }
-              />
+            {CATEGORY_CARDS.map((card, i) => (
+              <Animated.View key={card.route} entering={FadeInDown.delay(160 + i * 60).duration(350)}>
+                <CategoryCard
+                  {...card}
+                  c={c}
+                  styles={styles}
+                  label={
+                    ghostMode && card.label === 'Panic Shield' ? 'Quick Action'
+                    : ghostMode && card.label === 'Mental Health' ? 'Journal'
+                    : card.label
+                  }
+                />
+              </Animated.View>
             ))}
           </View>
         </Animated.View>
@@ -193,15 +229,17 @@ export default function HomeScreen() {
           <Text style={styles.sectionTitle}>Suggested for You</Text>
           <View style={styles.suggestionList}>
             {suggestions.map((s, i) => (
-              <TouchableOpacity key={i} onPress={() => router.push(s.route as any)} activeOpacity={0.8} style={styles.suggestionRow}>
-                <View style={styles.suggestionIcon}>
-                  <s.icon size={20} color={c.primary} />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.suggestionLabel}>{s.label}</Text>
-                  <Text style={styles.suggestionDesc}>{s.desc}</Text>
-                </View>
-              </TouchableOpacity>
+              <Animated.View key={i} entering={FadeInDown.delay(220 + i * 50).duration(350)}>
+                <TouchableOpacity onPress={() => router.push(s.route as any)} activeOpacity={0.8} style={styles.suggestionRow}>
+                  <View style={styles.suggestionIcon}>
+                    <s.icon size={20} color={c.primary} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.suggestionLabel}>{s.label}</Text>
+                    <Text style={styles.suggestionDesc}>{s.desc}</Text>
+                  </View>
+                </TouchableOpacity>
+              </Animated.View>
             ))}
           </View>
         </Animated.View>
@@ -218,13 +256,26 @@ function makeStyles(c: ColorScheme) {
 
     header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
     headerLeft: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-    avatar: {
+
+    avatarBtn: { position: 'relative' },
+    avatarImg: {
+      width: 52, height: 52, borderRadius: 26,
+      borderWidth: 2, borderColor: 'rgba(139,92,246,0.5)',
+    },
+    avatarPlaceholder: {
       width: 52, height: 52, borderRadius: 26,
       backgroundColor: 'rgba(139,92,246,0.15)',
       alignItems: 'center', justifyContent: 'center',
-      borderWidth: 1, borderColor: 'rgba(139,92,246,0.3)',
+      borderWidth: 2, borderColor: 'rgba(139,92,246,0.35)',
     },
     avatarText: { color: c.primary, fontWeight: '700', fontSize: 16 },
+    avatarEditBadge: {
+      position: 'absolute', bottom: 0, right: 0,
+      width: 16, height: 16, borderRadius: 8,
+      backgroundColor: c.primary,
+      borderWidth: 2, borderColor: c.background,
+    },
+
     greeting: { fontSize: 11, color: c.mutedForeground, fontWeight: '500', letterSpacing: 0.3 },
     name: { fontSize: 22, fontWeight: '700', color: c.foreground, fontFamily: 'PlayfairDisplay_700Bold' },
     settingsBtn: {
@@ -242,7 +293,7 @@ function makeStyles(c: ColorScheme) {
     stateCardTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
     stateCardLabel: { fontSize: 10, fontWeight: '700', letterSpacing: 1.5, color: c.mutedForeground, textTransform: 'uppercase' },
     stateRow: { flexDirection: 'row', alignItems: 'center', gap: 16 },
-    stateTitle: { fontSize: 20, fontWeight: '700', marginBottom: 4 },
+    stateTitle: { fontSize: 22, fontWeight: '700', marginBottom: 4, fontFamily: 'PlayfairDisplay_700Bold' },
     stateDesc: { fontSize: 12, color: c.mutedForeground, lineHeight: 18 },
     chips: { flexDirection: 'row', gap: 16, marginTop: 14, paddingTop: 12, borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.05)' },
     chip: { flexDirection: 'row', alignItems: 'center', gap: 5 },
@@ -252,15 +303,17 @@ function makeStyles(c: ColorScheme) {
 
     grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
     catCard: {
-      width: '47%', aspectRatio: 1, borderRadius: 24,
+      width: TILE_SIZE,
+      height: TILE_SIZE,
+      borderRadius: 24,
       backgroundColor: c.muted,
       borderWidth: 1, borderColor: c.border,
       alignItems: 'center', justifyContent: 'center',
-      gap: 12, overflow: 'hidden',
+      gap: 14, overflow: 'hidden',
     },
-    catGlow: { position: 'absolute', bottom: -20, left: '10%', right: '10%', height: '70%', borderRadius: 100, opacity: 0.5 },
-    catIconBox: { width: 64, height: 64, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
-    catLabel: { fontSize: 12, fontWeight: '600', textAlign: 'center' },
+    catGlow: { position: 'absolute', bottom: -10, left: '5%', right: '5%', height: '55%', borderRadius: 100, opacity: 0.6 },
+    catIconBox: { width: 68, height: 68, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+    catLabel: { fontSize: 13, fontWeight: '600', textAlign: 'center', paddingHorizontal: 8 },
 
     suggestionList: { gap: 10 },
     suggestionRow: {

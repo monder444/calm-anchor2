@@ -1,5 +1,5 @@
 import { useState, useMemo } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, StyleSheet, KeyboardAvoidingView, Platform } from 'react-native';
 import Animated, { FadeInRight, FadeOutLeft, FadeIn, useSharedValue, withRepeat, withTiming, useAnimatedStyle } from 'react-native-reanimated';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
@@ -9,13 +9,13 @@ import { useAppState } from '../lib/app-state';
 import { useColors } from '../hooks/use-colors';
 import type { ColorScheme } from '../theme/colors';
 
-const STEPS = ['mission', 'vibescan', 'shield-config', 'privacy', 'first-anchor'] as const;
+const STEPS = ['name', 'mission', 'vibescan', 'shield-config', 'privacy', 'first-anchor'] as const;
 type Step = typeof STEPS[number];
 
 export default function OnboardingScreen() {
   const [stepIndex, setStepIndex] = useState(0);
   const router = useRouter();
-  const { setOnboarded, setConcern, setShieldMode } = useAppState();
+  const { setOnboarded, setConcern, setShieldMode, setFirstName } = useAppState();
   const c = useColors();
   const styles = useMemo(() => makeStyles(c), [c]);
   const currentStep = STEPS[stepIndex];
@@ -52,6 +52,9 @@ export default function OnboardingScreen() {
         exiting={FadeOutLeft.duration(300)}
         style={styles.stepContainer}
       >
+        {currentStep === 'name' && (
+          <NameStep onNext={(name) => { setFirstName(name); next(); }} />
+        )}
         {currentStep === 'mission' && (
           <MissionStep onSelect={(concern) => { setConcern(concern); next(); }} />
         )}
@@ -69,6 +72,41 @@ export default function OnboardingScreen() {
         )}
       </Animated.View>
     </View>
+  );
+}
+
+function NameStep({ onNext }: { onNext: (name: string) => void }) {
+  const c = useColors();
+  const styles = useMemo(() => makeStyles(c), [c]);
+  const [name, setName] = useState('');
+
+  return (
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
+      <View style={styles.stepContent}>
+        <Text style={styles.stepTag}>Welcome</Text>
+        <Text style={styles.stepTitle}>What should we call you?</Text>
+        <Text style={styles.stepSubtitle}>Your name stays on your device and is never shared.</Text>
+        <TextInput
+          value={name}
+          onChangeText={setName}
+          placeholder="Your first name"
+          placeholderTextColor={c.mutedForeground}
+          style={styles.nameInput}
+          autoCapitalize="words"
+          autoFocus
+          returnKeyType="done"
+          onSubmitEditing={() => name.trim() && onNext(name.trim())}
+        />
+        <View style={{ flex: 1 }} />
+        <TouchableOpacity
+          onPress={() => onNext(name.trim() || 'Friend')}
+          activeOpacity={0.8}
+          style={[styles.primaryBtn, { marginTop: 0 }]}
+        >
+          <Text style={styles.primaryBtnText}>{name.trim() ? `Continue as ${name.trim()}` : 'Skip for now'}</Text>
+        </TouchableOpacity>
+      </View>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -350,6 +388,14 @@ function makeStyles(c: ColorScheme) {
     winCardActive: { borderColor: 'rgba(139,92,246,0.4)', backgroundColor: 'rgba(139,92,246,0.08)' },
     winEmoji: { fontSize: 24 },
     winLabel: { flex: 1, fontSize: 15, fontWeight: '500', color: c.foreground },
+
+    nameInput: {
+      height: 56, borderRadius: 18,
+      backgroundColor: c.muted,
+      borderWidth: 1, borderColor: c.border,
+      paddingHorizontal: 20,
+      fontSize: 20, fontWeight: '600', color: c.foreground,
+    },
 
     primaryBtn: {
       height: 54, borderRadius: 16,

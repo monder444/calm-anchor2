@@ -18,6 +18,8 @@ export interface AppState {
   completedWins: string[];
   plantGrowth: number; // 0-100
   concern: string;
+  firstName: string;
+  profilePhotoUri: string;
   currentState: StressClassification | null; // not persisted — resets on app open
 }
 
@@ -34,6 +36,8 @@ interface AppStateContextValue extends AppState {
   setCompletedWins: (v: string[]) => void;
   setPlantGrowth: (v: number) => void;
   setConcern: (v: string) => void;
+  setFirstName: (v: string) => void;
+  setProfilePhotoUri: (v: string) => void;
   setCurrentState: (v: StressClassification | null) => void;
 }
 
@@ -50,6 +54,8 @@ const defaultState: AppState = {
   completedWins: [],
   plantGrowth: 0,
   concern: '',
+  firstName: '',
+  profilePhotoUri: '',
   currentState: null,
 };
 
@@ -99,6 +105,8 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       setCompletedWins: () => {},
       setPlantGrowth: () => {},
       setConcern: () => {},
+      setFirstName: () => {},
+      setProfilePhotoUri: () => {},
       setCurrentState: () => {},
     };
     return <AppStateContext.Provider value={loadingValue}>{children}</AppStateContext.Provider>;
@@ -121,6 +129,8 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     setCompletedWins: (v) => persist({ completedWins: v }),
     setPlantGrowth: (v) => persist({ plantGrowth: v }),
     setConcern: (v) => persist({ concern: v }),
+    setFirstName: (v) => persist({ firstName: v }),
+    setProfilePhotoUri: (v) => persist({ profilePhotoUri: v }),
     setCurrentState: (v) => setState((prev) => ({ ...prev, currentState: v })),
   };
 
