@@ -76,6 +76,7 @@ export default function RootLayout() {
           <Stack.Screen name="shield" options={{ presentation: 'modal' }} />
           <Stack.Screen name="profile-edit" options={{ presentation: 'transparentModal', animation: 'fade' }} />
           <Stack.Screen name="safety" />
+          <Stack.Screen name="nudge" />
           <Stack.Screen name="wearable" />
           <Stack.Screen name="meditations" />
           <Stack.Screen name="therapist" />

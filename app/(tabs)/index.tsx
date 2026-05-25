@@ -8,7 +8,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Svg, Circle } from 'react-native-svg';
 import {
   Shield, Scan, Sprout, Settings, Activity,
-  Wind, Brain, Heart, Sun, type LucideIcon,
+  Wind, Brain, Heart, Sun, Zap, type LucideIcon,
 } from 'lucide-react-native';
 import { useAppState } from '../../lib/app-state';
 import { classifyState, generateMockSnapshot, type MentalState } from '../../lib/stress-engine';
@@ -36,22 +36,25 @@ const CATEGORY_CARDS = [
 function getSuggestions(state: string): { icon: LucideIcon; label: string; desc: string; route: string }[] {
   switch (state) {
     case 'panic':    return [
-      { icon: Shield, label: 'Activate Shield', desc: 'Immediate grounding support', route: '/shield' },
-      { icon: Scan,   label: 'Run VibeScan',    desc: 'Check your stress markers',  route: '/vibescan' },
+      { icon: Shield, label: 'Activate Shield',    desc: 'Immediate grounding support', route: '/shield' },
+      { icon: Zap,    label: 'The Nudge',           desc: 'Box breathing or cold water',  route: '/nudge' },
+      { icon: Scan,   label: 'Run VibeScan',        desc: 'Check your stress markers',    route: '/vibescan' },
     ];
     case 'anxiety':  return [
-      { icon: Wind,   label: '2-min Box Breathing', desc: 'Calm your nervous system', route: '/shield' },
-      { icon: Scan,   label: 'Run VibeScan',         desc: 'Monitor your state',       route: '/vibescan' },
+      { icon: Zap,    label: 'The Nudge',           desc: 'Quick coping exercises',        route: '/nudge' },
+      { icon: Wind,   label: '2-min Box Breathing', desc: 'Calm your nervous system',      route: '/nudge' },
+      { icon: Scan,   label: 'Run VibeScan',        desc: 'Monitor your state',            route: '/vibescan' },
     ];
     case 'depression': return [
-      { icon: Sprout, label: '1% Win',        desc: 'One small step forward', route: '/(tabs)/anchor' },
-      { icon: Sun,    label: '1-min Sunlight', desc: 'A tiny dose of light',  route: '/(tabs)/anchor' },
+      { icon: Sprout, label: '1% Win',        desc: 'One small step forward',  route: '/(tabs)/anchor' },
+      { icon: Zap,    label: 'The Nudge',     desc: 'A 5-minute walk helps',   route: '/nudge' },
+      { icon: Sun,    label: '1-min Sunlight', desc: 'A tiny dose of light',   route: '/(tabs)/anchor' },
     ];
     default: return [
-      { icon: Scan,    label: 'Run VibeScan',       desc: 'Quick stress check',         route: '/vibescan' },
-      { icon: Sprout,  label: 'Complete a 1% Win',  desc: 'Keep your streak going',     route: '/(tabs)/anchor' },
-      { icon: Wind,    label: 'Box Breathing',       desc: '2-minute calm exercise',     route: '/shield' },
-      { icon: Activity,label: 'Guided Meditations', desc: '5–20 minute mindfulness',    route: '/meditations' },
+      { icon: Zap,     label: 'The Nudge',          desc: 'Quick coping exercises',      route: '/nudge' },
+      { icon: Scan,    label: 'Run VibeScan',        desc: 'Quick stress check',          route: '/vibescan' },
+      { icon: Sprout,  label: 'Complete a 1% Win',  desc: 'Keep your streak going',      route: '/(tabs)/anchor' },
+      { icon: Activity,label: 'Guided Meditations', desc: '5–20 minute mindfulness',     route: '/meditations' },
     ];
   }
 }
