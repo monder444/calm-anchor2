@@ -1,9 +1,9 @@
-import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
+import { useState, useRef, useEffect, useMemo } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
-import * as FaceDetector from 'expo-face-detector';
 import Animated, {
-  useSharedValue, withTiming, withRepeat, useAnimatedStyle, Easing,
+  useSharedValue, withTiming, withRepeat, useAnimatedStyle,
+  Easing, withSequence,
 } from 'react-native-reanimated';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useAppState } from '../lib/app-state';
@@ -15,8 +15,9 @@ import type { ColorScheme } from '../theme/colors';
 
 const OVAL_W = 200;
 const OVAL_H = 268;
-const LOCK_FRAMES_NEEDED = 4; // 4 good frames @ ~600ms each ≈ 2.5 seconds
-const CHECK_INTERVAL_MS = 650;
+
+// Countdown before capture starts (seconds the user sees the oval)
+const LOCK_DURATION_MS = 3500;
 
 const ANALYZE_MESSAGES = [
   'Reading your stress markers…',
@@ -26,62 +27,15 @@ const ANALYZE_MESSAGES = [
   'Finalizing results…',
 ];
 
+const GUIDE_MESSAGES = [
+  'Center your face in the oval',
+  'Hold still — locking on…',
+  'Almost there…',
+];
+
 export interface VibeScanCameraProps {
   onDone: (result: StressClassification) => void;
   onCameraUnavailable?: () => void;
-}
-
-interface FaceCheck {
-  isGood: boolean;
-  message: string;
-  hasFace: boolean;
-}
-
-function evaluateFace(
-  faces: FaceDetector.FaceFeature[],
-  imgW: number,
-  imgH: number,
-): FaceCheck {
-  if (faces.length === 0) {
-    return { isGood: false, hasFace: false, message: 'Position your face in the oval' };
-  }
-  if (faces.length > 1) {
-    return { isGood: false, hasFace: true, message: 'One face at a time' };
-  }
-
-  const face = faces[0];
-  const { origin, size } = face.bounds;
-
-  // Normalized face metrics
-  const cx = (origin.x + size.width / 2) / imgW;
-  const cy = (origin.y + size.height / 2) / imgH;
-  const widthRatio = size.width / imgW;
-
-  // Check face orientation quality
-  if (Math.abs(face.rollAngle ?? 0) > 22) {
-    return { isGood: false, hasFace: true, message: 'Tilt your head less' };
-  }
-  if (Math.abs(face.yawAngle ?? 0) > 28) {
-    return { isGood: false, hasFace: true, message: 'Face the camera directly' };
-  }
-
-  // Distance checks
-  if (widthRatio < 0.18) {
-    return { isGood: false, hasFace: true, message: 'Move closer to the camera' };
-  }
-  if (widthRatio > 0.82) {
-    return { isGood: false, hasFace: true, message: 'Move farther from the camera' };
-  }
-
-  // Centering checks (horizontal more strict, vertical more lenient due to portrait shot)
-  if (Math.abs(cx - 0.5) > 0.24) {
-    return { isGood: false, hasFace: true, message: cx < 0.5 ? 'Move right' : 'Move left' };
-  }
-  if (cy < 0.12 || cy > 0.82) {
-    return { isGood: false, hasFace: true, message: cy < 0.12 ? 'Move down' : 'Move up' };
-  }
-
-  return { isGood: true, hasFace: true, message: 'Hold still…' };
 }
 
 export default function VibeScanCamera({ onDone, onCameraUnavailable }: VibeScanCameraProps) {
@@ -92,132 +46,89 @@ export default function VibeScanCamera({ onDone, onCameraUnavailable }: VibeScan
   const [permission, requestPermission] = useCameraPermissions();
   const cameraRef = useRef<CameraView>(null);
 
-  // Mutable state in refs to avoid stale closures in the detection loop
-  const phaseRef = useRef<'camera' | 'capturing' | 'analyzing'>('camera');
-  const isCheckingRef = useRef(false);
-  const lockFramesRef = useRef(0);
-  const checkTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const phaseRef = useRef<'locking' | 'capturing' | 'analyzing'>('locking');
   const progressTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const lockTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Render state
   const [analyzing, setAnalyzing] = useState(false);
+  const [lockPct, setLockPct] = useState(0);       // 0–100 drives the green lock bar
+  const [guideIdx, setGuideIdx] = useState(0);     // which hint message to show
   const [scanProgress, setScanProgress] = useState(0);
   const [analyzeMessage, setAnalyzeMessage] = useState(ANALYZE_MESSAGES[0]);
-  const [faceCheck, setFaceCheck] = useState<FaceCheck>({
-    isGood: false, hasFace: false, message: 'Initializing camera…',
-  });
-  const [lockPct, setLockPct] = useState(0); // 0-100, drives oval lock indicator
 
-  // Scan line animation (shown during analysis overlay)
+  // Scan line animation (analysis phase)
   const scanY = useSharedValue(-OVAL_H / 2);
   useEffect(() => {
     scanY.value = withRepeat(
       withTiming(OVAL_H / 2, { duration: 2200, easing: Easing.inOut(Easing.quad) }),
-      -1,
-      true,
+      -1, true,
     );
   }, []);
-  const scanLineStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: scanY.value }],
-  }));
+  const scanLineStyle = useAnimatedStyle(() => ({ transform: [{ translateY: scanY.value }] }));
 
-  // Oval border pulse animation (when locking)
-  const ovalGlow = useSharedValue(0.4);
-  const ovalGlowStyle = useAnimatedStyle(() => ({
-    opacity: ovalGlow.value,
-  }));
+  // Oval border pulse (locking phase)
+  const ovalOpacity = useSharedValue(1);
+  const ovalStyle = useAnimatedStyle(() => ({ opacity: ovalOpacity.value }));
 
-  // ─── Lifecycle ───────────────────────────────────────────────────────────
+  // ─── Lifecycle ─────────────────────────────────────────────────────────────
 
   useEffect(() => {
     (async () => {
       if (!permission?.granted) {
         const res = await requestPermission();
-        if (!res.granted) {
-          onCameraUnavailable?.();
-          return;
-        }
+        if (!res.granted) { onCameraUnavailable?.(); return; }
       }
-      // Let camera settle before starting detection
-      checkTimerRef.current = setTimeout(runFaceCheck, 1000);
+      startLockSequence();
     })();
 
     return () => {
-      checkTimerRef.current && clearTimeout(checkTimerRef.current);
+      lockTimerRef.current && clearTimeout(lockTimerRef.current);
       progressTimerRef.current && clearInterval(progressTimerRef.current);
     };
   }, []);
 
-  // ─── Face detection loop ─────────────────────────────────────────────────
+  // ─── Lock sequence ─────────────────────────────────────────────────────────
 
-  const runFaceCheck = useCallback(async () => {
-    if (phaseRef.current !== 'camera' || isCheckingRef.current) return;
-    isCheckingRef.current = true;
+  const startLockSequence = () => {
+    // Progress: 0 → 100 over LOCK_DURATION_MS
+    const tickMs = 80;
+    const increment = (tickMs / LOCK_DURATION_MS) * 100;
 
-    try {
-      if (!cameraRef.current) {
-        scheduleNextCheck();
-        return;
-      }
+    let pct = 0;
+    progressTimerRef.current = setInterval(() => {
+      pct = Math.min(pct + increment, 100);
+      setLockPct(Math.round(pct));
 
-      const photo = await cameraRef.current.takePictureAsync({
-        quality: 0.15,
-        base64: false,
-      });
+      // Cycle guide messages
+      const idx = pct < 30 ? 0 : pct < 75 ? 1 : 2;
+      setGuideIdx(idx);
 
-      const { faces } = await FaceDetector.detectFacesAsync(photo.uri, {
-        mode: FaceDetector.FaceDetectorMode.fast,
-        detectLandmarks: FaceDetector.FaceDetectorLandmarks.none,
-        runClassifications: FaceDetector.FaceDetectorClassifications.none,
-      });
-
-      const check = evaluateFace(faces, photo.width, photo.height);
-      setFaceCheck(check);
-
-      if (check.isGood) {
-        lockFramesRef.current = Math.min(lockFramesRef.current + 1, LOCK_FRAMES_NEEDED);
-        const pct = Math.round((lockFramesRef.current / LOCK_FRAMES_NEEDED) * 100);
-        setLockPct(pct);
-
-        // Start pulsing glow when locking
-        ovalGlow.value = withRepeat(
-          withTiming(0.9, { duration: 400 }), -1, true,
+      // Pulse the oval border as it locks
+      if (pct > 40 && pct < 98) {
+        ovalOpacity.value = withSequence(
+          withTiming(0.6, { duration: 180 }),
+          withTiming(1, { duration: 180 }),
         );
-
-        if (lockFramesRef.current >= LOCK_FRAMES_NEEDED) {
-          phaseRef.current = 'capturing';
-          await captureAndAnalyze();
-          return;
-        }
-      } else {
-        lockFramesRef.current = 0;
-        setLockPct(0);
-        ovalGlow.value = 0.4;
       }
-    } catch {
-      // Detection failed - just retry
-    } finally {
-      isCheckingRef.current = false;
-    }
 
-    scheduleNextCheck();
-  }, []);
-
-  const scheduleNextCheck = () => {
-    if (phaseRef.current === 'camera') {
-      checkTimerRef.current = setTimeout(runFaceCheck, CHECK_INTERVAL_MS);
-    }
+      if (pct >= 100) {
+        clearInterval(progressTimerRef.current!);
+        captureAndAnalyze();
+      }
+    }, tickMs);
   };
 
-  // ─── Capture + analysis ──────────────────────────────────────────────────
+  // ─── Capture + Gemini analysis ─────────────────────────────────────────────
 
   const captureAndAnalyze = async () => {
-    phaseRef.current = 'analyzing';
+    if (phaseRef.current !== 'locking') return;
+    phaseRef.current = 'capturing';
     setAnalyzing(true);
     setScanProgress(0);
     setAnalyzeMessage(ANALYZE_MESSAGES[0]);
 
-    // Slow progress bar: 0 → 88% over ~8 seconds, then API finishes and we jump to 100%
+    // Slow progress: 0 → 88% over ~8 s, then jump to 100 when Gemini returns
     let progress = 0;
     progressTimerRef.current = setInterval(() => {
       progress = Math.min(progress + 1.1, 88);
@@ -229,8 +140,9 @@ export default function VibeScanCamera({ onDone, onCameraUnavailable }: VibeScan
       setAnalyzeMessage(ANALYZE_MESSAGES[idx]);
     }, 100);
 
+    phaseRef.current = 'analyzing';
+
     try {
-      // Take final high-quality photo for Gemini
       const photo = cameraRef.current
         ? await cameraRef.current.takePictureAsync({ quality: 0.85, base64: true })
         : null;
@@ -245,7 +157,6 @@ export default function VibeScanCamera({ onDone, onCameraUnavailable }: VibeScan
       clearInterval(progressTimerRef.current!);
       setScanProgress(100);
       setAnalyzeMessage('Analysis complete');
-
       setTimeout(() => onDone(result), 700);
     } catch {
       clearInterval(progressTimerRef.current!);
@@ -255,42 +166,32 @@ export default function VibeScanCamera({ onDone, onCameraUnavailable }: VibeScan
     }
   };
 
-  // ─── Oval appearance ─────────────────────────────────────────────────────
+  // ─── Oval color: grey → amber → yellow → green as lock progresses ──────────
 
-  const ovalBorderColor = faceCheck.isGood
-    ? lockPct >= 100
-      ? '#4ade80'
-      : lockPct > 40 ? '#facc15' : '#a3e635'
-    : faceCheck.hasFace
-    ? '#fb923c'
-    : 'rgba(139,92,246,0.8)';
+  const ovalBorderColor =
+    lockPct < 30 ? 'rgba(139,92,246,0.7)' :
+    lockPct < 60 ? '#fb923c' :
+    lockPct < 90 ? '#facc15' :
+    '#4ade80';
 
-  const ovalBorderStyle = faceCheck.isGood ? 'solid' : 'dashed';
-
-  // ─── Render ───────────────────────────────────────────────────────────────
+  // ─── Render: analysis overlay ───────────────────────────────────────────────
 
   if (analyzing) {
     return (
       <View style={styles.container}>
         <CameraView ref={cameraRef} style={StyleSheet.absoluteFill} facing="front" />
-
-        {/* Dark overlay with scan animation */}
         <View style={styles.analyzeOverlay}>
-          {/* Oval with scan line */}
           <View style={styles.ovalWrap}>
             <View style={[styles.oval, { borderColor: 'rgba(139,92,246,0.9)', borderStyle: 'solid' }]}>
               <Animated.View style={[styles.scanLine, scanLineStyle]} />
             </View>
           </View>
-
-          {/* Progress UI */}
           <View style={styles.analyzeBottom}>
             <Text style={styles.analyzeMsg}>{analyzeMessage}</Text>
             <View style={styles.progressTrack}>
               <LinearGradient
                 colors={['#8b5cf6', '#9d4edd', '#a78bfa']}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 0 }}
+                start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
                 style={[styles.progressFill, { width: `${scanProgress}%` as any }]}
               />
             </View>
@@ -301,64 +202,47 @@ export default function VibeScanCamera({ onDone, onCameraUnavailable }: VibeScan
     );
   }
 
+  // ─── Render: locking phase ──────────────────────────────────────────────────
+
   return (
     <View style={styles.container}>
       <CameraView ref={cameraRef} style={StyleSheet.absoluteFill} facing="front" />
 
-      {/* Dimmed surround */}
+      {/* Dimmed surround with oval cutout */}
       <View style={StyleSheet.absoluteFill}>
-        {/* Top dim */}
         <View style={[styles.dim, { flex: 1 }]} />
-        {/* Middle row: dim | oval | dim */}
         <View style={styles.ovalRow}>
           <View style={[styles.dim, { flex: 1 }]} />
           <View style={{ width: OVAL_W }}>
-            {/* Oval border */}
-            <View
-              style={[
-                styles.oval,
-                { borderColor: ovalBorderColor, borderStyle: ovalBorderStyle },
-              ]}
-            >
-              {/* Lock progress bar at bottom of oval */}
+            <Animated.View style={[styles.oval, { borderColor: ovalBorderColor, borderStyle: 'solid' }, ovalStyle]}>
+              {/* Lock progress bar at oval bottom */}
               {lockPct > 0 && (
                 <View style={styles.lockBarTrack}>
-                  <Animated.View style={[ovalGlowStyle]}>
-                    <LinearGradient
-                      colors={['#4ade80', '#22c55e']}
-                      start={{ x: 0, y: 0 }}
-                      end={{ x: 1, y: 0 }}
-                      style={[styles.lockBarFill, { width: `${lockPct}%` as any }]}
-                    />
-                  </Animated.View>
+                  <LinearGradient
+                    colors={['#4ade80', '#22c55e']}
+                    start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
+                    style={[styles.lockBarFill, { width: `${lockPct}%` as any }]}
+                  />
                 </View>
               )}
-            </View>
+            </Animated.View>
           </View>
           <View style={[styles.dim, { flex: 1 }]} />
         </View>
-        {/* Bottom dim */}
         <View style={[styles.dim, { flex: 1 }]} />
       </View>
 
-      {/* Instructions at top */}
+      {/* Top instruction */}
       <View style={styles.instructions}>
-        <Text style={styles.instrTitle}>Center your face in the oval</Text>
-        <Text style={styles.instrSub}>
-          {faceCheck.hasFace ? 'Looking good!' : 'Scanning will start automatically'}
-        </Text>
+        <Text style={styles.instrTitle}>{GUIDE_MESSAGES[guideIdx]}</Text>
+        <Text style={styles.instrSub}>Keep your face inside the oval</Text>
       </View>
 
-      {/* Status pill at bottom */}
+      {/* Status pill */}
       <View style={styles.statusPill}>
-        <View style={[
-          styles.statusDot,
-          { backgroundColor: faceCheck.isGood ? '#4ade80' : faceCheck.hasFace ? '#fb923c' : '#a78bfa' },
-        ]} />
+        <View style={[styles.statusDot, { backgroundColor: lockPct >= 90 ? '#4ade80' : lockPct >= 40 ? '#facc15' : '#a78bfa' }]} />
         <Text style={styles.statusText}>
-          {faceCheck.isGood
-            ? `Locking… ${lockPct}%`
-            : faceCheck.message}
+          {lockPct >= 100 ? 'Captured' : lockPct >= 40 ? `Locking… ${lockPct}%` : 'Scanning…'}
         </Text>
       </View>
     </View>
@@ -367,12 +251,8 @@ export default function VibeScanCamera({ onDone, onCameraUnavailable }: VibeScan
 
 function makeStyles(c: ColorScheme) {
   return StyleSheet.create({
-    container: {
-      flex: 1, borderRadius: 20, overflow: 'hidden',
-      backgroundColor: '#000',
-    },
+    container: { flex: 1, borderRadius: 20, overflow: 'hidden', backgroundColor: '#000' },
 
-    // ── Camera overlay (detection phase)
     dim: { backgroundColor: 'rgba(0,0,0,0.55)' },
     ovalRow: { flexDirection: 'row', height: OVAL_H },
     oval: {
@@ -381,43 +261,34 @@ function makeStyles(c: ColorScheme) {
       alignItems: 'center', justifyContent: 'flex-end',
       overflow: 'hidden',
     },
-    lockBarTrack: {
-      width: '100%', paddingHorizontal: 16, paddingBottom: 12,
-    },
+
+    lockBarTrack: { width: '100%', paddingHorizontal: 16, paddingBottom: 12 },
     lockBarFill: { height: 4, borderRadius: 2 },
 
     instructions: {
       position: 'absolute', top: 28, left: 0, right: 0,
-      alignItems: 'center',
-      paddingHorizontal: 20,
+      alignItems: 'center', paddingHorizontal: 20,
     },
     instrTitle: {
       color: '#fff', fontSize: 15, fontWeight: '700',
-      textShadowColor: 'rgba(0,0,0,0.8)',
-      textShadowOffset: { width: 0, height: 1 },
-      textShadowRadius: 4,
+      textShadowColor: 'rgba(0,0,0,0.8)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 4,
     },
     instrSub: {
-      color: 'rgba(255,255,255,0.75)', fontSize: 12, marginTop: 4,
-      textShadowColor: 'rgba(0,0,0,0.6)',
-      textShadowOffset: { width: 0, height: 1 },
-      textShadowRadius: 3,
+      color: 'rgba(255,255,255,0.7)', fontSize: 12, marginTop: 4,
+      textShadowColor: 'rgba(0,0,0,0.6)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 3,
     },
 
     statusPill: {
       position: 'absolute', bottom: 24, left: 0, right: 0,
-      alignItems: 'center',
-      flexDirection: 'row', justifyContent: 'center', gap: 8,
+      flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8,
     },
     statusDot: { width: 8, height: 8, borderRadius: 4 },
     statusText: {
       color: '#fff', fontSize: 14, fontWeight: '600',
-      textShadowColor: 'rgba(0,0,0,0.8)',
-      textShadowOffset: { width: 0, height: 1 },
-      textShadowRadius: 4,
+      textShadowColor: 'rgba(0,0,0,0.8)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 4,
     },
 
-    // ── Analysis overlay
+    // Analysis overlay
     analyzeOverlay: {
       position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
       backgroundColor: 'rgba(0,0,0,0.75)',
@@ -427,11 +298,8 @@ function makeStyles(c: ColorScheme) {
     scanLine: {
       position: 'absolute', left: -4, right: -4, height: 2,
       backgroundColor: 'rgba(139,92,246,0.9)',
-      shadowColor: '#a78bfa',
-      shadowOffset: { width: 0, height: 0 },
-      shadowRadius: 8,
-      shadowOpacity: 1,
-      elevation: 4,
+      shadowColor: '#a78bfa', shadowOffset: { width: 0, height: 0 },
+      shadowRadius: 8, shadowOpacity: 1, elevation: 4,
     },
     analyzeBottom: { alignItems: 'center', width: '78%' },
     analyzeMsg: {
