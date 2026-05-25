@@ -65,7 +65,7 @@ export default function TherapistIntroScreen() {
         {/* Avatar + greeting */}
         <Animated.View entering={FadeIn.duration(500)} style={styles.avatarSection}>
           <View style={styles.avatarCircle}>
-            <Image source={{ uri: therapist.avatarUrl }} style={styles.avatarImg} />
+            <Image source={therapist.avatarSource} style={styles.avatarImg} />
           </View>
           <Text style={styles.greeting1}>{greetingFirst}</Text>
           {greetingRest ? (

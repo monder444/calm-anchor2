@@ -70,7 +70,7 @@ export default function TherapistSelectScreen() {
               activeOpacity={0.8}
               style={[styles.therapistCard, selectedId === t.id && styles.therapistCardSelected]}
             >
-              <Image source={{ uri: t.avatarUrl }} style={styles.therapistAvatar} />
+              <Image source={t.avatarSource} style={styles.therapistAvatar} />
               <View style={{ flex: 1 }}>
                 <Text style={styles.therapistName}>{t.name}</Text>
                 <Text style={styles.therapistApproach}>{t.approach}</Text>

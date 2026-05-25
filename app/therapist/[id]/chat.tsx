@@ -29,10 +29,10 @@ interface Message {
   fromVoice?: boolean;
 }
 
-function TherapistAvatar({ uri, size, style }: { uri: string; size: number; style?: object }) {
+function TherapistAvatar({ source, size, style }: { source: ReturnType<typeof require>; size: number; style?: object }) {
   return (
     <Image
-      source={{ uri }}
+      source={source}
       style={[{ width: size, height: size, borderRadius: size / 2 }, style]}
     />
   );
@@ -191,7 +191,7 @@ export default function TherapistChatScreen() {
         <TouchableOpacity onPress={() => router.back()} style={styles.headerBtn}>
           <ArrowLeft size={16} color={c.foreground} />
         </TouchableOpacity>
-        <TherapistAvatar uri={therapist.avatarUrl} size={36} style={styles.headerAvatarImg} />
+        <TherapistAvatar source={therapist.avatarSource} size={36} style={styles.headerAvatarImg} />
         <View style={{ flex: 1 }}>
           <Text style={styles.headerName}>{therapist.name}</Text>
           <Text style={styles.headerSub}>{therapist.approach}</Text>
@@ -218,7 +218,7 @@ export default function TherapistChatScreen() {
         renderItem={({ item }) => (
           <View style={[styles.messageRow, item.role === 'user' ? styles.messageRowUser : styles.messageRowAssistant]}>
             {item.role === 'assistant' && (
-              <TherapistAvatar uri={therapist.avatarUrl} size={28} style={styles.msgAvatarImg} />
+              <TherapistAvatar source={therapist.avatarSource} size={28} style={styles.msgAvatarImg} />
             )}
             <View style={[styles.bubble, item.role === 'user' ? styles.bubbleUser : styles.bubbleAssistant]}>
               <MarkdownText
@@ -231,7 +231,7 @@ export default function TherapistChatScreen() {
         ListFooterComponent={
           loading ? (
             <View style={styles.typingRow}>
-              <TherapistAvatar uri={therapist.avatarUrl} size={28} style={styles.msgAvatarImg} />
+              <TherapistAvatar source={therapist.avatarSource} size={28} style={styles.msgAvatarImg} />
               <View style={styles.typingBubble}>
                 <ActivityIndicator size="small" color={c.primary} />
               </View>
