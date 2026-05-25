@@ -20,7 +20,11 @@ export interface AppState {
   concern: string;
   firstName: string;
   profilePhotoUri: string;
+  pinEnabled: boolean;
+  biometricEnabled: boolean;
+  analyticsEnabled: boolean;
   currentState: StressClassification | null; // not persisted — resets on app open
+  sessionUnlocked: boolean; // not persisted — resets on app open
 }
 
 interface AppStateContextValue extends AppState {
@@ -38,7 +42,11 @@ interface AppStateContextValue extends AppState {
   setConcern: (v: string) => void;
   setFirstName: (v: string) => void;
   setProfilePhotoUri: (v: string) => void;
+  setPinEnabled: (v: boolean) => void;
+  setBiometricEnabled: (v: boolean) => void;
+  setAnalyticsEnabled: (v: boolean) => void;
   setCurrentState: (v: StressClassification | null) => void;
+  setSessionUnlocked: (v: boolean) => void;
 }
 
 const defaultState: AppState = {
@@ -56,7 +64,11 @@ const defaultState: AppState = {
   concern: '',
   firstName: '',
   profilePhotoUri: '',
+  pinEnabled: false,
+  biometricEnabled: false,
+  analyticsEnabled: true,
   currentState: null,
+  sessionUnlocked: false,
 };
 
 const AppStateContext = createContext<AppStateContextValue | null>(null);
@@ -71,7 +83,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       if (raw) {
         try {
           const saved = JSON.parse(raw) as Partial<AppState>;
-          setState((prev) => ({ ...prev, ...saved, currentState: null }));
+          setState((prev) => ({ ...prev, ...saved, currentState: null, sessionUnlocked: false }));
           setColorScheme(saved.theme ?? 'dark');
         } catch {
           // corrupted storage — use defaults
@@ -84,7 +96,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const persist = (patch: Partial<AppState>) => {
     setState((prev) => {
       const next = { ...prev, ...patch };
-      const { currentState: _cs, ...toSave } = next;
+      const { currentState: _cs, sessionUnlocked: _su, ...toSave } = next;
       AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(toSave));
       return next;
     });
@@ -107,7 +119,11 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       setConcern: () => {},
       setFirstName: () => {},
       setProfilePhotoUri: () => {},
+      setPinEnabled: () => {},
+      setBiometricEnabled: () => {},
+      setAnalyticsEnabled: () => {},
       setCurrentState: () => {},
+      setSessionUnlocked: () => {},
     };
     return <AppStateContext.Provider value={loadingValue}>{children}</AppStateContext.Provider>;
   }
@@ -131,7 +147,11 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     setConcern: (v) => persist({ concern: v }),
     setFirstName: (v) => persist({ firstName: v }),
     setProfilePhotoUri: (v) => persist({ profilePhotoUri: v }),
+    setPinEnabled: (v) => persist({ pinEnabled: v }),
+    setBiometricEnabled: (v) => persist({ biometricEnabled: v }),
+    setAnalyticsEnabled: (v) => persist({ analyticsEnabled: v }),
     setCurrentState: (v) => setState((prev) => ({ ...prev, currentState: v })),
+    setSessionUnlocked: (v) => setState((prev) => ({ ...prev, sessionUnlocked: v })),
   };
 
   return <AppStateContext.Provider value={value}>{children}</AppStateContext.Provider>;

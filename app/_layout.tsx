@@ -22,7 +22,7 @@ SplashScreen.preventAutoHideAsync();
 
 function NavigationGuard() {
   const { session, loading: authLoading } = useAuth();
-  const { onboarded } = useAppState();
+  const { onboarded, pinEnabled, biometricEnabled, sessionUnlocked } = useAppState();
   const router = useRouter();
   const segments = useSegments();
   const navigationState = useRootNavigationState();
@@ -33,15 +33,19 @@ function NavigationGuard() {
 
     const inAuth = segments[0] === '(auth)';
     const inOnboarding = segments[0] === 'onboarding';
+    const inLock = segments[0] === 'lock';
+    const needsLock = onboarded && (pinEnabled || biometricEnabled) && !sessionUnlocked;
 
     if (!session && !inAuth) {
       router.replace('/(auth)/login');
     } else if (session && !onboarded && !inOnboarding) {
       router.replace('/onboarding');
-    } else if (session && onboarded && (inAuth || inOnboarding)) {
+    } else if (session && needsLock && !inLock) {
+      router.replace('/lock');
+    } else if (session && onboarded && !needsLock && (inAuth || inOnboarding || inLock)) {
       router.replace('/(tabs)');
     }
-  }, [navigationState?.key, session, authLoading, onboarded, segments]);
+  }, [navigationState?.key, session, authLoading, onboarded, pinEnabled, biometricEnabled, sessionUnlocked, segments]);
 
   return null;
 }
@@ -78,6 +82,7 @@ export default function RootLayout() {
           <Stack.Screen name="safety" />
           <Stack.Screen name="nudge" />
           <Stack.Screen name="wearable" />
+          <Stack.Screen name="lock" />
           <Stack.Screen name="meditations" />
           <Stack.Screen name="therapist" />
         </Stack>

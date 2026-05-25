@@ -1,40 +1,27 @@
-import { useState, useRef, useEffect, useMemo } from 'react';
+import { useState, useMemo } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { useRouter } from 'expo-router';
-import { CameraView, useCameraPermissions } from 'expo-camera';
 import Animated, {
   FadeIn, FadeOut,
   useSharedValue, withRepeat, withTiming, useAnimatedStyle,
 } from 'react-native-reanimated';
 import { LinearGradient } from 'expo-linear-gradient';
-import { ArrowLeft, Camera, VideoOff } from 'lucide-react-native';
+import { ArrowLeft, Camera } from 'lucide-react-native';
 import { AmbientOrbs } from '../components/ui/AmbientOrbs';
 import { useAppState } from '../lib/app-state';
-import { supabase } from '../lib/supabase';
-import { generateMockSnapshot, classifyState } from '../lib/stress-engine';
 import type { StressClassification } from '../lib/stress-engine';
 import { useColors } from '../hooks/use-colors';
 import type { ColorScheme } from '../theme/colors';
+import VibeScanCamera from '../components/VibeScanCamera';
 
-type Phase = 'idle' | 'scanning' | 'analyzing' | 'done' | 'error';
-
-const SCAN_MESSAGES = [
-  'Connecting to your rhythm…',
-  'I see you. Analyzing facial markers…',
-  'Almost there. Keep your shoulders soft.',
-];
+type Phase = 'idle' | 'scanning' | 'done';
 
 export default function VibeScanScreen() {
   const router = useRouter();
-  const { setCurrentState, sensitivity } = useAppState();
-  const [permission, requestPermission] = useCameraPermissions();
+  const { setCurrentState } = useAppState();
   const [phase, setPhase] = useState<Phase>('idle');
   const [result, setResult] = useState<StressClassification | null>(null);
-  const [countdown, setCountdown] = useState(3);
-  const [scanProgress, setScanProgress] = useState(0);
   const [cameraError, setCameraError] = useState<string | null>(null);
-  const cameraRef = useRef<CameraView>(null);
-  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const c = useColors();
   const styles = useMemo(() => makeStyles(c), [c]);
 
@@ -54,90 +41,10 @@ export default function VibeScanScreen() {
     opacity: ringOpacity.value,
   }));
 
-  const currentMessage = SCAN_MESSAGES[Math.min(Math.floor(scanProgress / 12), SCAN_MESSAGES.length - 1)];
-
-  useEffect(() => {
-    return () => {
-      if (timerRef.current) clearInterval(timerRef.current);
-    };
-  }, []);
-
-  const startScan = async () => {
-    setCameraError(null);
-    if (!permission?.granted) {
-      const res = await requestPermission();
-      if (!res.granted) {
-        setCameraError('Camera access denied. Please allow camera in your device settings.');
-        return;
-      }
-    }
-    setCountdown(3);
-    setPhase('scanning');
-
-    let count = 3;
-    timerRef.current = setInterval(() => {
-      count -= 1;
-      setCountdown(count);
-      if (count <= 0) {
-        clearInterval(timerRef.current!);
-        captureAndAnalyze();
-      }
-    }, 1000);
-  };
-
-  const captureAndAnalyze = async () => {
-    setPhase('analyzing');
-    setScanProgress(0);
-
-    let progress = 0;
-    timerRef.current = setInterval(() => {
-      progress = Math.min(progress + 3, 100);
-      setScanProgress(progress);
-      if (progress >= 100) clearInterval(timerRef.current!);
-    }, 150);
-
-    try {
-      let classification: StressClassification;
-
-      if (cameraRef.current) {
-        const photo = await cameraRef.current.takePictureAsync({ base64: true, quality: 0.5 });
-        const base64 = photo?.base64;
-        const { data: sessionData } = await supabase.auth.getSession();
-        const token = sessionData.session?.access_token;
-
-        if (base64 && token) {
-          const resp = await fetch(
-            `${process.env.EXPO_PUBLIC_SUPABASE_URL}/functions/v1/analyze-face`,
-            {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-              body: JSON.stringify({ imageBase64: base64 }),
-            },
-          );
-          if (resp.ok) {
-            const snapshot = await resp.json();
-            classification = classifyState(snapshot, sensitivity);
-          } else {
-            classification = classifyState(generateMockSnapshot(), sensitivity);
-          }
-        } else {
-          classification = classifyState(generateMockSnapshot(), sensitivity);
-        }
-      } else {
-        classification = classifyState(generateMockSnapshot(), sensitivity);
-      }
-
-      if (timerRef.current) clearInterval(timerRef.current);
-      setScanProgress(100);
-      setCurrentState(classification);
-      setResult(classification);
-      setPhase('done');
-    } catch {
-      const fallback = classifyState(generateMockSnapshot(), sensitivity);
-      setCurrentState(fallback);
-      setResult(fallback);
-      setPhase('done');
-    }
+  const handleScanDone = (classification: StressClassification) => {
+    setCurrentState(classification);
+    setResult(classification);
+    setPhase('done');
   };
 
   const stateColor = result ? (STATE_COLORS[result.state] ?? c.primary) : c.primary;
@@ -154,7 +61,7 @@ export default function VibeScanScreen() {
       {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity
-          onPress={() => { if (timerRef.current) clearInterval(timerRef.current); router.back(); }}
+          onPress={() => router.back()}
           activeOpacity={0.7}
           style={styles.backBtn}
         >
@@ -163,6 +70,17 @@ export default function VibeScanScreen() {
         <Text style={styles.headerTitle}>VibeScan AI</Text>
       </View>
 
+      {phase === 'scanning' ? (
+        <View style={styles.cameraContainer}>
+          <VibeScanCamera
+            onDone={handleScanDone}
+            onCameraUnavailable={() => {
+              setCameraError('Camera access denied. Please allow camera in your device settings.');
+              setPhase('idle');
+            }}
+          />
+        </View>
+      ) : (
       <View style={styles.content}>
         {phase === 'idle' && (
           <Animated.View key="idle" entering={FadeIn.duration(400)} exiting={FadeOut.duration(300)} style={styles.idleWrap}>
@@ -175,49 +93,16 @@ export default function VibeScanScreen() {
             </View>
             <Text style={styles.idleTitle}>Ready to Scan</Text>
             <Text style={styles.idleSubtitle}>
-              Position your face within the frame. AI will analyze your facial expression after a quick scan.
+              Position your face within the frame. AI will analyze your facial expression and emotional state.
             </Text>
             {cameraError && (
               <View style={styles.errorRow}>
-                <VideoOff size={16} color={c.destructive} />
                 <Text style={styles.errorText}>{cameraError}</Text>
               </View>
             )}
-            <TouchableOpacity onPress={startScan} style={styles.primaryBtn}>
+            <TouchableOpacity onPress={() => setPhase('scanning')} style={styles.primaryBtn}>
               <Text style={styles.primaryBtnText}>Start Scan</Text>
             </TouchableOpacity>
-          </Animated.View>
-        )}
-
-        {phase === 'scanning' && (
-          <Animated.View key="scanning" entering={FadeIn.duration(400)} exiting={FadeOut.duration(300)} style={styles.cameraWrap}>
-            <CameraView ref={cameraRef} style={StyleSheet.absoluteFill} facing="front" />
-            <View style={styles.cameraOverlay}>
-              <View style={[styles.faceFrame, { borderColor: c.primary }]} />
-              <View style={[styles.countdownBadge, { backgroundColor: c.primary }]}>
-                <Text style={styles.countdownText}>{countdown}</Text>
-              </View>
-              <Text style={styles.cameraHint}>Scanning in {countdown}…</Text>
-            </View>
-          </Animated.View>
-        )}
-
-        {phase === 'analyzing' && (
-          <Animated.View key="analyzing" entering={FadeIn.duration(400)} style={styles.analyzingWrap}>
-            <View style={styles.scanCircleOuter}>
-              <View style={styles.scanCircleInner}>
-                <Camera size={36} color={c.primary} />
-              </View>
-            </View>
-            <View style={styles.progressTrack}>
-              <LinearGradient
-                colors={['#8b5cf6', '#9d4edd']}
-                start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
-                style={[styles.progressFill, { width: `${scanProgress}%` }]}
-              />
-            </View>
-            <Text style={styles.progressPct}>{scanProgress}%</Text>
-            <Text style={styles.analyzingMsg}>{currentMessage}</Text>
           </Animated.View>
         )}
 
@@ -270,6 +155,7 @@ export default function VibeScanScreen() {
           </Animated.View>
         )}
       </View>
+      )}
     </View>
   );
 }
@@ -291,6 +177,7 @@ function makeStyles(c: ColorScheme) {
     headerTitle: { fontSize: 18, fontWeight: '700', color: c.foreground },
 
     content: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24 },
+    cameraContainer: { flex: 1, marginHorizontal: 0, marginBottom: 0 },
 
     idleWrap: { alignItems: 'center', width: '100%' },
     idleCircleWrap: { width: 192, height: 192, alignItems: 'center', justifyContent: 'center', marginBottom: 28 },
@@ -316,50 +203,8 @@ function makeStyles(c: ColorScheme) {
       fontSize: 14, color: c.mutedForeground, textAlign: 'center',
       lineHeight: 22, marginBottom: 28, maxWidth: 300,
     },
-    errorRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 16 },
-    errorText: { fontSize: 13, color: c.destructive, flex: 1 },
-
-    cameraWrap: { flex: 1, width: '100%' },
-    cameraOverlay: {
-      position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
-      alignItems: 'center', justifyContent: 'center',
-    },
-    faceFrame: {
-      width: 220, height: 280, borderRadius: 110,
-      borderWidth: 2, marginBottom: 28,
-    },
-    countdownBadge: {
-      position: 'absolute', top: 64,
-      width: 56, height: 56, borderRadius: 28,
-      alignItems: 'center', justifyContent: 'center',
-    },
-    countdownText: { fontSize: 28, fontWeight: '700', color: '#fff' },
-    cameraHint: {
-      color: '#fff', fontSize: 14, fontWeight: '600',
-      textShadowColor: '#000', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 4,
-    },
-
-    analyzingWrap: { alignItems: 'center', width: '100%' },
-    scanCircleOuter: {
-      width: 120, height: 120, borderRadius: 60,
-      backgroundColor: 'rgba(139,92,246,0.08)',
-      borderWidth: 2, borderColor: 'rgba(139,92,246,0.3)',
-      alignItems: 'center', justifyContent: 'center',
-      marginBottom: 28,
-    },
-    scanCircleInner: {
-      width: 80, height: 80, borderRadius: 40,
-      backgroundColor: 'rgba(139,92,246,0.12)',
-      alignItems: 'center', justifyContent: 'center',
-    },
-    progressTrack: {
-      width: '100%', maxWidth: 280, height: 8,
-      backgroundColor: c.muted,
-      borderRadius: 4, overflow: 'hidden', marginBottom: 8,
-    },
-    progressFill: { height: '100%', borderRadius: 4 },
-    progressPct: { fontSize: 12, color: c.mutedForeground, marginBottom: 10 },
-    analyzingMsg: { fontSize: 14, color: c.foreground, fontWeight: '500', textAlign: 'center' },
+    errorRow: { marginBottom: 16 },
+    errorText: { fontSize: 13, color: c.destructive, textAlign: 'center' },
 
     resultWrap: { alignItems: 'center', width: '100%' },
     resultCard: {

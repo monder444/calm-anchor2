@@ -1,3 +1,6 @@
+import { classifyState } from './stress-engine';
+import type { BiometricSnapshot, StressClassification } from './stress-engine';
+
 const API_KEY = process.env.EXPO_PUBLIC_GEMINI_API_KEY ?? '';
 const MODEL = 'gemini-2.0-flash-lite'; // free tier: 30 req/min, 1500 req/day
 const URL = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent?key=${API_KEY}`;
@@ -29,6 +32,70 @@ function normalizeForGemini(messages: ChatMessage[]) {
   }
 
   return result;
+}
+
+// Analyze a face image and return an emotional wellness classification.
+// Uses Gemini Vision — image stays on device, only the AI result is used.
+export async function analyzeEmotion(imageBase64: string): Promise<StressClassification> {
+  if (!API_KEY) throw new Error('Missing EXPO_PUBLIC_GEMINI_API_KEY');
+
+  const prompt = `You are analyzing a selfie for emotional wellbeing. Study the face carefully — eyes, brow, jaw, mouth tension, overall expression.
+
+Return ONLY valid JSON (no markdown, no explanation):
+{
+  "fear": <0.0–1.0, signs of fear/panic: wide eyes, raised brows, open mouth>,
+  "tension": <0.0–1.0, stress/worry: furrowed brow, clenched jaw, tight lips>,
+  "flatAffect": <0.0–1.0, emotional flatness: blank stare, downturned mouth, low energy>,
+  "relaxed": <0.0–1.0, calm/ease: soft eyes, relaxed jaw, natural or happy expression>,
+  "confidence": <0.0–1.0, how confident you are given face visibility and lighting>,
+  "wellnessScore": <integer 0–100, overall emotional wellness>,
+  "insight": <one warm, human sentence about what you notice in this expression>
+}
+
+Calibrate carefully: a genuine smile → relaxed 0.8–1.0, fear/tension near 0. A worried look → tension 0.4–0.7. A sad face → flatAffect 0.5–0.8, relaxed near 0. A neutral face is in the middle range.`;
+
+  const body = {
+    contents: [{
+      parts: [
+        { inline_data: { mime_type: 'image/jpeg', data: imageBase64 } },
+        { text: prompt },
+      ],
+    }],
+    generationConfig: { maxOutputTokens: 300, temperature: 0.2 },
+  };
+
+  const res = await fetch(URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+
+  if (!res.ok) throw new Error(`Gemini vision ${res.status}`);
+  const json = await res.json();
+  const text: string = json.candidates?.[0]?.content?.parts?.[0]?.text ?? '';
+  const clean = text.replace(/```(?:json)?\n?/g, '').trim();
+  const parsed = JSON.parse(clean);
+
+  const clamp = (v: unknown) => Math.max(0, Math.min(1, typeof v === 'number' ? v : 0));
+
+  const snapshot: BiometricSnapshot = {
+    fear: clamp(parsed.fear),
+    tension: clamp(parsed.tension),
+    flatAffect: clamp(parsed.flatAffect),
+    relaxed: clamp(parsed.relaxed),
+    confidence: clamp(parsed.confidence),
+  };
+
+  const base = classifyState(snapshot, 3);
+  return {
+    ...base,
+    wellnessPercentage: typeof parsed.wellnessScore === 'number'
+      ? Math.max(0, Math.min(100, Math.round(parsed.wellnessScore)))
+      : base.wellnessPercentage,
+    description: typeof parsed.insight === 'string' && parsed.insight.length > 5
+      ? parsed.insight
+      : base.description,
+  };
 }
 
 export async function callGemini(systemPrompt: string, messages: ChatMessage[]): Promise<string> {

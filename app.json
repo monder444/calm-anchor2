@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Calm Anchor",
+    "name": "Vesper",
     "slug": "calm-anchor",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -20,7 +20,9 @@
       "package": "com.calmanchor.app",
       "permissions": [
         "android.permission.CAMERA",
-        "android.permission.RECORD_AUDIO"
+        "android.permission.RECORD_AUDIO",
+        "android.permission.USE_BIOMETRIC",
+        "android.permission.USE_FINGERPRINT"
       ]
     },
     "plugins": [
@@ -28,11 +30,11 @@
       "expo-font",
       [
         "expo-camera",
-        { "cameraPermission": "Calm Anchor uses your camera to detect stress signals." }
+        { "cameraPermission": "Vesper uses your camera to detect stress signals." }
       ],
       [
         "expo-av",
-        { "microphonePermission": "Calm Anchor uses your microphone for voice input." }
+        { "microphonePermission": "Vesper uses your microphone for voice input." }
       ],
     ],
     "experiments": {

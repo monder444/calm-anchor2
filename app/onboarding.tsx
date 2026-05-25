@@ -1,15 +1,25 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, KeyboardAvoidingView, Platform } from 'react-native';
-import Animated, { FadeInRight, FadeOutLeft, FadeIn, useSharedValue, withRepeat, withTiming, useAnimatedStyle } from 'react-native-reanimated';
+import Animated, { FadeInRight, FadeOutLeft, FadeInLeft, FadeOutRight, FadeIn, useSharedValue, withRepeat, withTiming, useAnimatedStyle } from 'react-native-reanimated';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
-import { Shield, Eye, Lock, Sprout, ChevronRight, Check } from 'lucide-react-native';
+import { Shield, Eye, Lock, Sprout, ChevronRight, Check, ArrowLeft } from 'lucide-react-native';
 import { AmbientOrbs } from '../components/ui/AmbientOrbs';
 import { useAppState } from '../lib/app-state';
+import { savePin, isBiometricAvailable } from '../lib/local-auth';
+import type { StressClassification } from '../lib/stress-engine';
 import { useColors } from '../hooks/use-colors';
 import type { ColorScheme } from '../theme/colors';
+import VibeScanCamera from '../components/VibeScanCamera';
 
-const STEPS = ['name', 'mission', 'vibescan', 'shield-config', 'privacy', 'first-anchor'] as const;
+const STEPS = ['name', 'mission', 'vibescan', 'shield-config', 'privacy', 'security', 'first-anchor'] as const;
+
+const PIN_PAD = [
+  ['1', '2', '3'],
+  ['4', '5', '6'],
+  ['7', '8', '9'],
+  ['', '0', '⌫'],
+] as const;
 type Step = typeof STEPS[number];
 
 export default function OnboardingScreen() {
@@ -19,8 +29,10 @@ export default function OnboardingScreen() {
   const c = useColors();
   const styles = useMemo(() => makeStyles(c), [c]);
   const currentStep = STEPS[stepIndex];
+  const directionRef = useRef<'forward' | 'back'>('forward');
 
   const next = () => {
+    directionRef.current = 'forward';
     if (stepIndex < STEPS.length - 1) {
       setStepIndex(s => s + 1);
     } else {
@@ -29,27 +41,43 @@ export default function OnboardingScreen() {
     }
   };
 
+  const back = () => {
+    if (stepIndex === 0) return;
+    directionRef.current = 'back';
+    setStepIndex(s => s - 1);
+  };
+
   return (
     <View style={styles.container}>
       <AmbientOrbs />
 
-      {/* Progress bar */}
-      <View style={styles.progressRow}>
-        {STEPS.map((_, i) => (
-          <View key={i} style={styles.progressTrack}>
-            <LinearGradient
-              colors={i <= stepIndex ? ['#8b5cf6', '#9d4edd'] : ['transparent', 'transparent']}
-              start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
-              style={[StyleSheet.absoluteFill, { borderRadius: 4 }]}
-            />
-          </View>
-        ))}
+      {/* Header: back button + progress bar */}
+      <View style={styles.topRow}>
+        <TouchableOpacity
+          onPress={back}
+          disabled={stepIndex === 0}
+          activeOpacity={0.7}
+          style={[styles.backBtn, stepIndex === 0 && styles.backBtnHidden]}
+        >
+          <ArrowLeft size={20} color={c.foreground} />
+        </TouchableOpacity>
+        <View style={styles.progressRow}>
+          {STEPS.map((_, i) => (
+            <View key={i} style={styles.progressTrack}>
+              <LinearGradient
+                colors={i <= stepIndex ? ['#8b5cf6', '#9d4edd'] : ['transparent', 'transparent']}
+                start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
+                style={[StyleSheet.absoluteFill, { borderRadius: 4 }]}
+              />
+            </View>
+          ))}
+        </View>
       </View>
 
       <Animated.View
         key={currentStep}
-        entering={FadeInRight.duration(400)}
-        exiting={FadeOutLeft.duration(300)}
+        entering={directionRef.current === 'back' ? FadeInLeft.duration(400) : FadeInRight.duration(400)}
+        exiting={directionRef.current === 'back' ? FadeOutRight.duration(300) : FadeOutLeft.duration(300)}
         style={styles.stepContainer}
       >
         {currentStep === 'name' && (
@@ -66,6 +94,9 @@ export default function OnboardingScreen() {
         )}
         {currentStep === 'privacy' && (
           <PrivacyStep onNext={next} />
+        )}
+        {currentStep === 'security' && (
+          <SecurityStep onNext={next} />
         )}
         {currentStep === 'first-anchor' && (
           <FirstAnchorStep onComplete={next} />
@@ -141,39 +172,130 @@ function MissionStep({ onSelect }: { onSelect: (c: string) => void }) {
   );
 }
 
+type VSScanPhase = 'idle' | 'scanning' | 'done';
+
 function VibeScanIntroStep({ onNext }: { onNext: () => void }) {
   const c = useColors();
   const styles = useMemo(() => makeStyles(c), [c]);
-  const scale = useSharedValue(1);
-  const opacity = useSharedValue(0.2);
-  scale.value = withRepeat(withTiming(1.2, { duration: 3000 }), -1, true);
-  opacity.value = withRepeat(withTiming(0.5, { duration: 3000 }), -1, true);
+  const { setCurrentState } = useAppState();
+
+  const [phase, setPhase] = useState<VSScanPhase>('idle');
+  const [result, setResult] = useState<StressClassification | null>(null);
+
+  const ringScale = useSharedValue(1);
+  const ringOpacity = useSharedValue(0.2);
+  ringScale.value = withRepeat(withTiming(1.2, { duration: 3000 }), -1, true);
+  ringOpacity.value = withRepeat(withTiming(0.5, { duration: 3000 }), -1, true);
   const ringStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: scale.value }],
-    opacity: opacity.value,
+    transform: [{ scale: ringScale.value }],
+    opacity: ringOpacity.value,
   }));
+
+  const vs = useMemo(() => StyleSheet.create({
+    circleWrap: { width: 140, height: 140, alignItems: 'center' as const, justifyContent: 'center' as const, marginBottom: 20 },
+    ring: { position: 'absolute' as const, width: 140, height: 140, borderRadius: 70, borderWidth: 2, borderColor: 'rgba(139,92,246,0.3)' },
+    ring2: { position: 'absolute' as const, width: 100, height: 100, borderRadius: 50, borderWidth: 1, borderColor: 'rgba(139,92,246,0.15)' },
+    circle: { width: 80, height: 80, borderRadius: 40, backgroundColor: c.muted, borderWidth: 2, borderStyle: 'dashed' as const, borderColor: 'rgba(139,92,246,0.3)', alignItems: 'center' as const, justifyContent: 'center' as const },
+    privacyNote: { flexDirection: 'row' as const, alignItems: 'flex-start' as const, gap: 12, backgroundColor: c.muted, borderRadius: 16, padding: 14, marginBottom: 20, alignSelf: 'stretch' as const },
+    privacyNoteTitle: { fontSize: 12, fontWeight: '600' as const, color: c.foreground, marginBottom: 2 },
+    privacyNoteText: { fontSize: 11, color: c.mutedForeground, lineHeight: 16 },
+    skipLink: { paddingVertical: 12 },
+    skipText: { color: c.mutedForeground, fontSize: 13, textAlign: 'center' as const },
+    camContainer: { flex: 1, borderRadius: 20, overflow: 'hidden' as const },
+    resultCard: { alignSelf: 'stretch' as const, borderRadius: 22, borderWidth: 1, padding: 20, marginBottom: 16 },
+    resultLabel: { fontSize: 10, fontWeight: '700' as const, letterSpacing: 1.5, color: c.mutedForeground, textTransform: 'uppercase' as const, marginBottom: 8 },
+    resultState: { fontSize: 26, fontWeight: '700' as const, fontFamily: 'PlayfairDisplay_700Bold', marginBottom: 6 },
+    resultDesc: { fontSize: 13, color: c.mutedForeground, lineHeight: 20, marginBottom: 14 },
+    wellnessRow: { flexDirection: 'row' as const, alignItems: 'center' as const, gap: 10 },
+    wellnessLabel: { fontSize: 12, color: c.mutedForeground, width: 52 },
+    wellnessTrack: { flex: 1, height: 6, backgroundColor: c.muted, borderRadius: 3, overflow: 'hidden' as const },
+    wellnessFill: { height: '100%' as const, borderRadius: 3 },
+    wellnessPct: { fontSize: 12, fontWeight: '600' as const, width: 36, textAlign: 'right' as const },
+  }), [c]);
+
+  const STATE_COLORS: Record<string, string> = {
+    panic: '#f59e0b', anxiety: c.accent, depression: c.secondary, baseline: c.primary,
+  };
+  const stateColor = result ? (STATE_COLORS[result.state] ?? c.primary) : c.primary;
+  const stateGlow = result?.state === 'panic' ? 'rgba(245,158,11,0.2)'
+    : result?.state === 'anxiety' ? 'rgba(157,78,221,0.2)'
+    : 'rgba(139,92,246,0.2)';
+
+  if (phase === 'scanning') {
+    return (
+      <View style={vs.camContainer}>
+        <VibeScanCamera
+          onDone={(classification) => {
+            setCurrentState(classification);
+            setResult(classification);
+            setPhase('done');
+          }}
+          onCameraUnavailable={() => setPhase('idle')}
+        />
+      </View>
+    );
+  }
+
+  if (phase === 'done' && result) {
+    return (
+      <View style={[styles.stepContent, { alignItems: 'center' }]}>
+        <Text style={[styles.stepTitle, { textAlign: 'center', marginBottom: 20 }]}>Your Vibe</Text>
+        <View style={[vs.resultCard, { borderColor: stateGlow, backgroundColor: stateGlow }]}>
+          <Text style={vs.resultLabel}>Current State</Text>
+          <Text style={[vs.resultState, { color: stateColor }]}>
+            {result.state === 'panic' ? 'High Alert'
+              : result.state === 'anxiety' ? 'Elevated'
+              : result.state === 'depression' ? 'Low Energy'
+              : 'Balanced'}
+          </Text>
+          <Text style={vs.resultDesc}>{result.description}</Text>
+          <View style={vs.wellnessRow}>
+            <Text style={vs.wellnessLabel}>Wellness</Text>
+            <View style={vs.wellnessTrack}>
+              <LinearGradient
+                colors={[stateColor, stateColor + '88']}
+                start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
+                style={[vs.wellnessFill, { width: `${result.wellnessPercentage}%` as any }]}
+              />
+            </View>
+            <Text style={[vs.wellnessPct, { color: stateColor }]}>{result.wellnessPercentage}%</Text>
+          </View>
+        </View>
+        <TouchableOpacity onPress={onNext} style={styles.primaryBtn}>
+          <Text style={styles.primaryBtnText}>Continue</Text>
+        </TouchableOpacity>
+        <TouchableOpacity onPress={() => setPhase('idle')} style={vs.skipLink}>
+          <Text style={vs.skipText}>Scan again</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
 
   return (
     <View style={[styles.stepContent, { alignItems: 'center' }]}>
-      <View style={styles.vibeCircleWrap}>
-        <Animated.View style={[styles.vibeRing, ringStyle]} />
-        <View style={styles.vibeInner}>
-          <Eye size={48} color={c.primary} />
+      <View style={vs.circleWrap}>
+        <Animated.View style={[vs.ring, ringStyle]} />
+        <View style={vs.ring2} />
+        <View style={vs.circle}>
+          <Eye size={36} color={`${c.primary}80`} />
         </View>
       </View>
       <Text style={[styles.stepTitle, { textAlign: 'center' }]}>VibeScan AI</Text>
       <Text style={[styles.stepSubtitle, { textAlign: 'center' }]}>
-        A 30-second facial scan that reads your physiological stress markers using your camera.
+        A quick facial scan reads your stress signals using AI. Keep your shoulders relaxed and face the camera naturally.
       </Text>
-      <View style={styles.privacyNote}>
+      <View style={vs.privacyNote}>
         <Lock size={16} color={c.primary} />
         <View style={{ flex: 1 }}>
-          <Text style={styles.privacyNoteTitle}>100% On-Device</Text>
-          <Text style={styles.privacyNoteText}>Video never leaves your phone. Only derived stress scores are stored.</Text>
+          <Text style={vs.privacyNoteTitle}>Private by design</Text>
+          <Text style={vs.privacyNoteText}>Video never leaves your phone. Only the AI result is stored.</Text>
         </View>
       </View>
-      <TouchableOpacity onPress={onNext} style={styles.primaryBtn}>
-        <Text style={styles.primaryBtnText}>Got It</Text>
+      <TouchableOpacity onPress={() => setPhase('scanning')} style={styles.primaryBtn}>
+        <Text style={styles.primaryBtnText}>Start Scan</Text>
+      </TouchableOpacity>
+      <TouchableOpacity onPress={onNext} style={vs.skipLink}>
+        <Text style={vs.skipText}>Skip for now</Text>
       </TouchableOpacity>
     </View>
   );
@@ -294,11 +416,196 @@ function FirstAnchorStep({ onComplete }: { onComplete: () => void }) {
   );
 }
 
+function SecurityStep({ onNext }: { onNext: () => void }) {
+  const c = useColors();
+  const styles = useMemo(() => makeStyles(c), [c]);
+  const { setPinEnabled, setBiometricEnabled } = useAppState();
+
+  const [phase, setPhase] = useState<'choose' | 'pin-enter' | 'pin-confirm'>('choose');
+  const [pin, setPin] = useState('');
+  const [confirmPin, setConfirmPin] = useState('');
+  const [pinError, setPinError] = useState('');
+  const [pinSetup, setPinSetup] = useState(false);
+  const [bioEnabled, setBioEnabled] = useState(false);
+  const [bioAvailable, setBioAvailable] = useState(false);
+
+  const ss = useMemo(() => StyleSheet.create({
+    dotsRow: { flexDirection: 'row' as const, gap: 16, marginVertical: 28, justifyContent: 'center' as const },
+    dot: { width: 14, height: 14, borderRadius: 7, borderWidth: 2, borderColor: c.mutedForeground },
+    dotFilled: { backgroundColor: c.primary, borderColor: c.primary },
+    pinError: { fontSize: 13, color: c.destructive, textAlign: 'center' as const, marginBottom: 8 },
+    pad: { gap: 10, marginTop: 8, alignItems: 'center' as const },
+    padRow: { flexDirection: 'row' as const, gap: 10 },
+    padKey: {
+      width: 80, height: 80, borderRadius: 40,
+      backgroundColor: c.muted, borderWidth: 1, borderColor: c.border,
+      alignItems: 'center' as const, justifyContent: 'center' as const,
+    },
+    padKeyEmpty: { backgroundColor: 'transparent', borderColor: 'transparent' },
+    padKeyText: { fontSize: 26, fontWeight: '300' as const, color: c.foreground },
+    optionDone: { borderColor: 'rgba(139,92,246,0.5)', backgroundColor: 'rgba(139,92,246,0.06)' },
+    toggle: {
+      width: 44, height: 26, borderRadius: 13,
+      backgroundColor: c.muted, borderWidth: 1, borderColor: c.border,
+      justifyContent: 'center' as const, paddingHorizontal: 3,
+    },
+    toggleOn: { backgroundColor: c.primary, borderColor: c.primary },
+    toggleThumb: { width: 20, height: 20, borderRadius: 10, backgroundColor: c.mutedForeground },
+    toggleThumbOn: { backgroundColor: '#fff', alignSelf: 'flex-end' as const },
+  }), [c]);
+
+  useEffect(() => { isBiometricAvailable().then(setBioAvailable); }, []);
+
+  const currentEntry = phase === 'pin-confirm' ? confirmPin : pin;
+
+  const addDigit = useCallback((d: string) => {
+    if (d === '⌫') {
+      if (phase === 'pin-enter') setPin(p => p.slice(0, -1));
+      else { setConfirmPin(p => p.slice(0, -1)); setPinError(''); }
+      return;
+    }
+    if (!d) return;
+
+    if (phase === 'pin-enter') {
+      const next = pin + d;
+      if (next.length > 6) return;
+      setPin(next);
+      if (next.length === 6) setTimeout(() => setPhase('pin-confirm'), 200);
+    } else {
+      const next = confirmPin + d;
+      if (next.length > 6) return;
+      setConfirmPin(next);
+      if (next.length === 6) {
+        if (next === pin) {
+          setTimeout(async () => {
+            await savePin(pin);
+            setPinEnabled(true);
+            setPinSetup(true);
+            setPhase('choose');
+            setPin('');
+            setConfirmPin('');
+          }, 200);
+        } else {
+          setTimeout(() => { setPinError("PINs don't match. Try again."); setConfirmPin(''); }, 200);
+        }
+      }
+    }
+  }, [phase, pin, confirmPin, setPinEnabled]);
+
+  const handleContinue = useCallback(async () => {
+    if (bioEnabled && bioAvailable) setBiometricEnabled(true);
+    onNext();
+  }, [bioEnabled, bioAvailable, setBiometricEnabled, onNext]);
+
+  if (phase !== 'choose') {
+    return (
+      <View style={styles.stepContent}>
+        <TouchableOpacity onPress={() => { setPhase('choose'); setPin(''); setConfirmPin(''); setPinError(''); }}>
+          <Text style={{ color: c.primary, fontSize: 14, marginBottom: 20 }}>← Back</Text>
+        </TouchableOpacity>
+        <Text style={styles.stepTitle}>
+          {phase === 'pin-enter' ? 'Create Your PIN' : 'Confirm Your PIN'}
+        </Text>
+        <Text style={styles.stepSubtitle}>
+          {phase === 'pin-enter'
+            ? 'Choose a 6-digit PIN you’ll remember.'
+            : 'Enter the same PIN again to confirm.'}
+        </Text>
+        <View style={ss.dotsRow}>
+          {Array.from({ length: 6 }).map((_, i) => (
+            <View key={i} style={[ss.dot, i < currentEntry.length && ss.dotFilled]} />
+          ))}
+        </View>
+        {!!pinError && <Text style={ss.pinError}>{pinError}</Text>}
+        <View style={ss.pad}>
+          {PIN_PAD.map((row, ri) => (
+            <View key={ri} style={ss.padRow}>
+              {row.map((d, di) => (
+                <TouchableOpacity
+                  key={di}
+                  onPress={() => addDigit(d)}
+                  disabled={!d}
+                  activeOpacity={d ? 0.65 : 1}
+                  style={[ss.padKey, !d && ss.padKeyEmpty]}
+                >
+                  <Text style={[ss.padKeyText, !d && { color: 'transparent' }]}>{d}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          ))}
+        </View>
+      </View>
+    );
+  }
+
+  return (
+    <View style={styles.stepContent}>
+      <Text style={styles.stepTag}>Security</Text>
+      <Text style={styles.stepTitle}>Secure Your App</Text>
+      <Text style={styles.stepSubtitle}>
+        Add an extra layer of protection so only you can open Vesper.
+      </Text>
+      <View style={{ gap: 12 }}>
+        <TouchableOpacity
+          onPress={() => { setPin(''); setConfirmPin(''); setPinError(''); setPhase('pin-enter'); }}
+          activeOpacity={0.8}
+          style={[styles.optionCard, pinSetup && ss.optionDone]}
+        >
+          <View style={styles.optionIconBox}>
+            <Text style={styles.optionEmoji}>{pinSetup ? '✓' : '🔐'}</Text>
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.optionLabel}>{pinSetup ? 'PIN set up' : 'Set up 6-digit PIN'}</Text>
+            <Text style={styles.optionDesc}>{pinSetup ? 'Tap to change' : 'Quick and secure access'}</Text>
+          </View>
+          {!pinSetup && <ChevronRight size={20} color={c.mutedForeground} />}
+        </TouchableOpacity>
+
+        {bioAvailable && (
+          <TouchableOpacity
+            onPress={() => setBioEnabled(v => !v)}
+            activeOpacity={0.8}
+            style={[styles.optionCard, bioEnabled && ss.optionDone]}
+          >
+            <View style={styles.optionIconBox}>
+              <Text style={styles.optionEmoji}>👆</Text>
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.optionLabel}>Fingerprint unlock</Text>
+              <Text style={styles.optionDesc}>Use your fingerprint to open the app</Text>
+            </View>
+            <View style={[ss.toggle, bioEnabled && ss.toggleOn]}>
+              <View style={[ss.toggleThumb, bioEnabled && ss.toggleThumbOn]} />
+            </View>
+          </TouchableOpacity>
+        )}
+      </View>
+      <View style={{ flex: 1 }} />
+      <TouchableOpacity onPress={handleContinue} style={styles.primaryBtn}>
+        <Text style={styles.primaryBtnText}>
+          {pinSetup || bioEnabled ? 'Continue' : 'Skip for now'}
+        </Text>
+      </TouchableOpacity>
+    </View>
+  );
+}
+
 function makeStyles(c: ColorScheme) {
   return StyleSheet.create({
     container: { flex: 1, backgroundColor: c.background },
 
-    progressRow: { flexDirection: 'row', gap: 6, paddingHorizontal: 20, paddingTop: 52 },
+    topRow: {
+      flexDirection: 'row', alignItems: 'center', gap: 10,
+      paddingHorizontal: 20, paddingTop: 52, paddingBottom: 0,
+    },
+    backBtn: {
+      width: 36, height: 36, borderRadius: 12,
+      backgroundColor: c.muted, borderWidth: 1, borderColor: c.border,
+      alignItems: 'center', justifyContent: 'center',
+      flexShrink: 0,
+    },
+    backBtnHidden: { opacity: 0 },
+    progressRow: { flex: 1, flexDirection: 'row', gap: 6 },
     progressTrack: {
       flex: 1, height: 4, borderRadius: 4,
       backgroundColor: c.muted,
@@ -335,17 +642,6 @@ function makeStyles(c: ColorScheme) {
     optionEmoji: { fontSize: 26 },
     optionLabel: { fontSize: 16, fontWeight: '600', color: c.foreground },
     optionDesc: { fontSize: 13, color: c.mutedForeground, marginTop: 2 },
-
-    vibeCircleWrap: { width: 160, height: 160, alignItems: 'center', justifyContent: 'center', marginBottom: 28 },
-    vibeRing: {
-      position: 'absolute', width: 160, height: 160, borderRadius: 80,
-      borderWidth: 2, borderColor: 'rgba(139,92,246,0.3)',
-    },
-    vibeInner: {
-      width: 120, height: 120, borderRadius: 60,
-      backgroundColor: 'rgba(139,92,246,0.08)',
-      alignItems: 'center', justifyContent: 'center',
-    },
 
     privacyNote: {
       flexDirection: 'row', alignItems: 'flex-start', gap: 12,
@@ -401,7 +697,7 @@ function makeStyles(c: ColorScheme) {
       height: 54, borderRadius: 16,
       backgroundColor: c.primary,
       alignItems: 'center', justifyContent: 'center',
-      marginTop: 16,
+      marginTop: 16, alignSelf: 'stretch',
     },
     primaryBtnDisabled: { opacity: 0.4 },
     primaryBtnText: { color: '#fff', fontSize: 16, fontWeight: '600' },
