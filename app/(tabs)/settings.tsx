@@ -1,12 +1,13 @@
-import { ReactNode } from 'react';
+import { ReactNode, useMemo } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, Alert, StyleSheet } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { Shield, Bell, Ghost, AlertTriangle, RotateCcw, LogOut, ChevronRight, Sun, Moon } from 'lucide-react-native';
 import { useRouter } from 'expo-router';
 import { useAppState } from '../../lib/app-state';
 import { useAuth } from '../../hooks/use-auth';
+import { useColors } from '../../hooks/use-colors';
+import type { ColorScheme } from '../../theme/colors';
 import { AmbientOrbs } from '../../components/ui/AmbientOrbs';
-import { dark } from '../../theme/colors';
 
 const SENSITIVITY_LABELS: Record<number, string> = {
   1: 'Minimal — only extreme signals trigger alerts, very few interruptions',
@@ -15,6 +16,20 @@ const SENSITIVITY_LABELS: Record<number, string> = {
   4: 'Sensitive — picks up early warning signs before they escalate',
   5: 'Maximum — reacts to subtlest changes, may alert more often',
 };
+
+function SettingRow({ icon, label, value, onPress, c, styles }: {
+  icon: ReactNode; label: string; value: string; onPress: () => void;
+  c: ColorScheme; styles: ReturnType<typeof makeStyles>;
+}) {
+  return (
+    <TouchableOpacity onPress={onPress} activeOpacity={0.7} style={styles.settingRow}>
+      {icon}
+      <Text style={styles.settingLabel}>{label}</Text>
+      {value ? <Text style={styles.settingValue}>{value}</Text> : null}
+      <ChevronRight size={16} color={c.mutedForeground} />
+    </TouchableOpacity>
+  );
+}
 
 export default function SettingsScreen() {
   const router = useRouter();
@@ -27,6 +42,8 @@ export default function SettingsScreen() {
     notificationStyle, setNotificationStyle,
     setOnboarded,
   } = useAppState();
+  const c = useColors();
+  const styles = useMemo(() => makeStyles(c), [c]);
 
   const handleSignOut = () => {
     Alert.alert('Sign Out', 'Are you sure you want to sign out?', [
@@ -45,6 +62,8 @@ export default function SettingsScreen() {
     notificationStyle === 'both' ? 'Haptic + Visual' :
     notificationStyle === 'haptic' ? 'Haptic Only' : 'Visual Only';
 
+  const rowProps = { c, styles };
+
   return (
     <View style={styles.container}>
       <AmbientOrbs />
@@ -59,7 +78,8 @@ export default function SettingsScreen() {
           <Text style={styles.sectionLabel}>Crisis Settings</Text>
           <View style={styles.card}>
             <SettingRow
-              icon={<Shield size={20} color={dark.primary} />}
+              {...rowProps}
+              icon={<Shield size={20} color={c.primary} />}
               label="Shield Mode"
               value={shieldMode === 'brave' ? 'Brave Voice' : 'Grounding Guide'}
               onPress={() => setShieldMode(shieldMode === 'brave' ? 'safety' : 'brave')}
@@ -72,7 +92,8 @@ export default function SettingsScreen() {
           <Text style={styles.sectionLabel}>Notifications</Text>
           <View style={styles.card}>
             <SettingRow
-              icon={<Bell size={20} color={dark.primary} />}
+              {...rowProps}
+              icon={<Bell size={20} color={c.primary} />}
               label="Notification Style"
               value={notificationLabel}
               onPress={cycleNotification}
@@ -102,9 +123,10 @@ export default function SettingsScreen() {
           <Text style={styles.sectionLabel}>Appearance</Text>
           <View style={styles.card}>
             <SettingRow
+              {...rowProps}
               icon={theme === 'dark'
-                ? <Moon size={20} color={dark.primary} />
-                : <Sun size={20} color={dark.primary} />}
+                ? <Moon size={20} color={c.primary} />
+                : <Sun size={20} color={c.primary} />}
               label="Theme"
               value={theme === 'dark' ? 'Dark' : 'Light'}
               onPress={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
@@ -117,7 +139,8 @@ export default function SettingsScreen() {
           <Text style={styles.sectionLabel}>Privacy</Text>
           <View style={styles.card}>
             <SettingRow
-              icon={<Ghost size={20} color={dark.accent} />}
+              {...rowProps}
+              icon={<Ghost size={20} color={c.accent} />}
               label="Ghost Mode"
               value={ghostMode ? 'On' : 'Off'}
               onPress={() => setGhostMode(!ghostMode)}
@@ -137,7 +160,8 @@ export default function SettingsScreen() {
           <Text style={styles.sectionLabel}>Safety</Text>
           <View style={styles.card}>
             <SettingRow
-              icon={<AlertTriangle size={20} color={dark.amber} />}
+              {...rowProps}
+              icon={<AlertTriangle size={20} color={c.amber} />}
               label="Emergency Information"
               value=""
               onPress={() => router.push('/safety' as any)}
@@ -158,7 +182,7 @@ export default function SettingsScreen() {
               onPress={handleSignOut}
               style={[styles.actionRow, session?.user?.email ? styles.borderTop : null]}
             >
-              <LogOut size={20} color={dark.destructive} />
+              <LogOut size={20} color={c.destructive} />
               <Text style={styles.destructiveText}>Sign Out</Text>
             </TouchableOpacity>
           </View>
@@ -169,7 +193,7 @@ export default function SettingsScreen() {
           <Text style={styles.sectionLabel}>Data</Text>
           <View style={styles.card}>
             <TouchableOpacity onPress={() => setOnboarded(false)} style={styles.actionRow}>
-              <RotateCcw size={20} color={dark.mutedForeground} />
+              <RotateCcw size={20} color={c.mutedForeground} />
               <Text style={styles.mutedText}>Reset Onboarding</Text>
             </TouchableOpacity>
           </View>
@@ -180,78 +204,67 @@ export default function SettingsScreen() {
   );
 }
 
-function SettingRow({ icon, label, value, onPress }: {
-  icon: ReactNode; label: string; value: string; onPress: () => void;
-}) {
-  return (
-    <TouchableOpacity onPress={onPress} activeOpacity={0.7} style={styles.settingRow}>
-      {icon}
-      <Text style={styles.settingLabel}>{label}</Text>
-      {value ? <Text style={styles.settingValue}>{value}</Text> : null}
-      <ChevronRight size={16} color={dark.mutedForeground} />
-    </TouchableOpacity>
-  );
+function makeStyles(c: ColorScheme) {
+  return StyleSheet.create({
+    container: { flex: 1, backgroundColor: c.background },
+    scroll: { paddingHorizontal: 20, paddingTop: 56, paddingBottom: 48 },
+
+    title: {
+      fontSize: 26, fontWeight: '700', color: c.foreground,
+      fontFamily: 'PlayfairDisplay_700Bold', marginBottom: 20,
+    },
+
+    sectionLabel: {
+      fontSize: 10, fontWeight: '700', letterSpacing: 1.5,
+      color: c.mutedForeground, textTransform: 'uppercase',
+      marginTop: 20, marginBottom: 8,
+    },
+
+    card: {
+      backgroundColor: c.card,
+      borderWidth: 1, borderColor: c.border,
+      borderRadius: 20, overflow: 'hidden',
+    },
+
+    settingRow: {
+      flexDirection: 'row', alignItems: 'center', gap: 12,
+      paddingHorizontal: 16, paddingVertical: 14,
+    },
+    settingLabel: { flex: 1, fontSize: 14, fontWeight: '600', color: c.foreground },
+    settingValue: { fontSize: 12, color: c.mutedForeground, fontWeight: '500', marginRight: 4 },
+
+    borderTop: { borderTopWidth: 1, borderTopColor: c.border },
+
+    sensitivitySection: {
+      paddingHorizontal: 16, paddingVertical: 14,
+      borderTopWidth: 1, borderTopColor: c.border,
+    },
+    innerLabel: { fontSize: 12, color: c.mutedForeground, fontWeight: '500', marginBottom: 10 },
+    sensitivityRow: { flexDirection: 'row', gap: 8, marginBottom: 8 },
+    sensitivityBtn: {
+      flex: 1, height: 36, borderRadius: 10,
+      backgroundColor: c.muted,
+      alignItems: 'center', justifyContent: 'center',
+    },
+    sensitivityBtnActive: { backgroundColor: c.primary },
+    sensitivityNum: { fontSize: 13, fontWeight: '600', color: c.mutedForeground },
+    sensitivityNumActive: { color: '#fff' },
+    sensitivityHint: { fontSize: 11, color: c.mutedForeground, lineHeight: 16 },
+
+    infoBox: {
+      paddingHorizontal: 16, paddingVertical: 12,
+      borderTopWidth: 1, borderTopColor: c.border,
+    },
+    infoText: { fontSize: 12, color: c.mutedForeground, lineHeight: 18 },
+
+    emailBox: { paddingHorizontal: 16, paddingVertical: 12 },
+    emailText: { fontSize: 12, color: c.mutedForeground },
+
+    actionRow: {
+      flexDirection: 'row', alignItems: 'center', gap: 12,
+      paddingHorizontal: 16, paddingVertical: 14,
+    },
+    destructiveText: { fontSize: 14, fontWeight: '600', color: c.destructive },
+    mutedText: { fontSize: 14, fontWeight: '500', color: c.mutedForeground },
+  });
 }
-
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: dark.background },
-  scroll: { paddingHorizontal: 20, paddingTop: 56, paddingBottom: 48 },
-
-  title: {
-    fontSize: 26, fontWeight: '700', color: dark.foreground,
-    fontFamily: 'PlayfairDisplay_700Bold', marginBottom: 20,
-  },
-
-  sectionLabel: {
-    fontSize: 10, fontWeight: '700', letterSpacing: 1.5,
-    color: dark.mutedForeground, textTransform: 'uppercase',
-    marginTop: 20, marginBottom: 8,
-  },
-
-  card: {
-    backgroundColor: 'rgba(255,255,255,0.04)',
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)',
-    borderRadius: 20, overflow: 'hidden',
-  },
-
-  settingRow: {
-    flexDirection: 'row', alignItems: 'center', gap: 12,
-    paddingHorizontal: 16, paddingVertical: 14,
-  },
-  settingLabel: { flex: 1, fontSize: 14, fontWeight: '600', color: dark.foreground },
-  settingValue: { fontSize: 12, color: dark.mutedForeground, fontWeight: '500', marginRight: 4 },
-
-  borderTop: { borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.06)' },
-
-  sensitivitySection: {
-    paddingHorizontal: 16, paddingVertical: 14,
-    borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.06)',
-  },
-  innerLabel: { fontSize: 12, color: dark.mutedForeground, fontWeight: '500', marginBottom: 10 },
-  sensitivityRow: { flexDirection: 'row', gap: 8, marginBottom: 8 },
-  sensitivityBtn: {
-    flex: 1, height: 36, borderRadius: 10,
-    backgroundColor: 'rgba(255,255,255,0.06)',
-    alignItems: 'center', justifyContent: 'center',
-  },
-  sensitivityBtnActive: { backgroundColor: dark.primary },
-  sensitivityNum: { fontSize: 13, fontWeight: '600', color: dark.mutedForeground },
-  sensitivityNumActive: { color: '#fff' },
-  sensitivityHint: { fontSize: 11, color: dark.mutedForeground, lineHeight: 16 },
-
-  infoBox: {
-    paddingHorizontal: 16, paddingVertical: 12,
-    borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.06)',
-  },
-  infoText: { fontSize: 12, color: dark.mutedForeground, lineHeight: 18 },
-
-  emailBox: { paddingHorizontal: 16, paddingVertical: 12 },
-  emailText: { fontSize: 12, color: dark.mutedForeground },
-
-  actionRow: {
-    flexDirection: 'row', alignItems: 'center', gap: 12,
-    paddingHorizontal: 16, paddingVertical: 14,
-  },
-  destructiveText: { fontSize: 14, fontWeight: '600', color: dark.destructive },
-  mutedText: { fontSize: 14, fontWeight: '500', color: dark.mutedForeground },
-});

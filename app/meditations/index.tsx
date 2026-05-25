@@ -1,7 +1,7 @@
-import { useState, useRef, useEffect, useCallback } from 'react';
+import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet, Linking } from 'react-native';
 import { useRouter } from 'expo-router';
-import Animated, { FadeInDown, FadeInUp, SlideInDown, SlideOutDown } from 'react-native-reanimated';
+import Animated, { FadeInDown, SlideInDown, SlideOutDown } from 'react-native-reanimated';
 import { Audio } from 'expo-av';
 import {
   ArrowLeft, Play, Pause, SkipBack, SkipForward, Volume2, VolumeX,
@@ -9,7 +9,8 @@ import {
 } from 'lucide-react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { AmbientOrbs } from '../../components/ui/AmbientOrbs';
-import { dark } from '../../theme/colors';
+import { useColors } from '../../hooks/use-colors';
+import type { ColorScheme } from '../../theme/colors';
 
 interface MeditationItem {
   id: string;
@@ -22,12 +23,12 @@ interface MeditationItem {
 }
 
 const MEDITATIONS: MeditationItem[] = [
-  { id: 'breathing-3', Icon: Wind, title: '3-Minute Breathing', subtitle: 'Quick mindful reset', duration: '3 min', iconColor: dark.primary, iconBg: 'rgba(139,92,246,0.12)' },
-  { id: 'breathing-5', Icon: Wind, title: '5-Minute Breathing', subtitle: 'Focused breath awareness', duration: '5 min', iconColor: dark.primary, iconBg: 'rgba(139,92,246,0.12)' },
-  { id: 'body-scan-4', Icon: Brain, title: '4-Minute Body Scan', subtitle: 'Release tension quickly', duration: '4 min', iconColor: dark.accent, iconBg: 'rgba(157,78,221,0.12)' },
-  { id: 'tension-release', Icon: Waves, title: 'Tension Release', subtitle: 'Let go of held stress', duration: '6 min', iconColor: dark.secondary, iconBg: 'rgba(67,97,238,0.12)' },
-  { id: 'breathing-space', Icon: Heart, title: 'The Breathing Space', subtitle: 'MBCT core practice', duration: '6 min', iconColor: dark.accent, iconBg: 'rgba(157,78,221,0.12)' },
-  { id: 'body-scan-15', Icon: Brain, title: '15-Minute Body Scan', subtitle: 'Deep relaxation practice', duration: '15 min', iconColor: dark.secondary, iconBg: 'rgba(67,97,238,0.12)' },
+  { id: 'breathing-3',    Icon: Wind,  title: '3-Minute Breathing',  subtitle: 'Quick mindful reset',        duration: '3 min',  iconColor: '#8b5cf6', iconBg: 'rgba(139,92,246,0.12)' },
+  { id: 'breathing-5',    Icon: Wind,  title: '5-Minute Breathing',  subtitle: 'Focused breath awareness',   duration: '5 min',  iconColor: '#8b5cf6', iconBg: 'rgba(139,92,246,0.12)' },
+  { id: 'body-scan-4',    Icon: Brain, title: '4-Minute Body Scan',  subtitle: 'Release tension quickly',    duration: '4 min',  iconColor: '#9d4edd', iconBg: 'rgba(157,78,221,0.12)' },
+  { id: 'tension-release',Icon: Waves, title: 'Tension Release',     subtitle: 'Let go of held stress',      duration: '6 min',  iconColor: '#4361ee', iconBg: 'rgba(67,97,238,0.12)' },
+  { id: 'breathing-space',Icon: Heart, title: 'The Breathing Space', subtitle: 'MBCT core practice',         duration: '6 min',  iconColor: '#9d4edd', iconBg: 'rgba(157,78,221,0.12)' },
+  { id: 'body-scan-15',   Icon: Brain, title: '15-Minute Body Scan', subtitle: 'Deep relaxation practice',   duration: '15 min', iconColor: '#4361ee', iconBg: 'rgba(67,97,238,0.12)' },
 ];
 
 function getAudioUrl(id: string): string {
@@ -44,6 +45,8 @@ export default function MeditationsScreen() {
   const router = useRouter();
   const soundRef = useRef<Audio.Sound | null>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const c = useColors();
+  const styles = useMemo(() => makeStyles(c), [c]);
 
   const [activeId, setActiveId] = useState<string | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -173,7 +176,7 @@ export default function MeditationsScreen() {
       {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity onPress={() => router.back()} activeOpacity={0.7} style={styles.backBtn}>
-          <ArrowLeft size={20} color={dark.foreground} />
+          <ArrowLeft size={20} color={c.foreground} />
         </TouchableOpacity>
         <View>
           <Text style={styles.headerTitle}>Guided Meditations</Text>
@@ -190,7 +193,7 @@ export default function MeditationsScreen() {
 
       {offlineError && (
         <View style={styles.offlineBar}>
-          <WifiOff size={18} color={dark.destructive} />
+          <WifiOff size={18} color={c.destructive} />
           <Text style={styles.offlineText}>Meditations require an internet connection.</Text>
         </View>
       )}
@@ -224,8 +227,8 @@ export default function MeditationsScreen() {
                   )}
                 </View>
                 {isActive && isPlaying
-                  ? <Pause size={18} color={dark.primary} />
-                  : <Play size={18} color={dark.primary} />}
+                  ? <Pause size={18} color={c.primary} />
+                  : <Play size={18} color={c.primary} />}
               </TouchableOpacity>
             </Animated.View>
           );
@@ -238,8 +241,8 @@ export default function MeditationsScreen() {
             activeOpacity={0.8}
             style={styles.meditationCard}
           >
-            <View style={[styles.iconBox, { backgroundColor: 'rgba(255,255,255,0.06)' }]}>
-              <ExternalLink size={20} color={dark.mutedForeground} />
+            <View style={[styles.iconBox, { backgroundColor: c.muted }]}>
+              <ExternalLink size={20} color={c.mutedForeground} />
             </View>
             <View style={{ flex: 1 }}>
               <Text style={styles.medTitle}>More Guided Meditations</Text>
@@ -261,7 +264,7 @@ export default function MeditationsScreen() {
       {activeMeditation && (
         <Animated.View entering={SlideInDown.duration(400)} exiting={SlideOutDown.duration(300)} style={styles.player}>
           <TouchableOpacity onPress={toggleMute} style={styles.playerMuteBtn}>
-            {muted ? <VolumeX size={20} color={dark.primary} /> : <Volume2 size={20} color={dark.primary} />}
+            {muted ? <VolumeX size={20} color={c.primary} /> : <Volume2 size={20} color={c.primary} />}
           </TouchableOpacity>
           <View style={{ flex: 1 }}>
             <Text style={styles.playerTitle} numberOfLines={1}>{activeMeditation.title}</Text>
@@ -278,13 +281,13 @@ export default function MeditationsScreen() {
           </View>
           <View style={styles.playerControls}>
             <TouchableOpacity onPress={() => seekRelative(-15)} style={styles.playerControlBtn}>
-              <SkipBack size={16} color={dark.foreground} />
+              <SkipBack size={16} color={c.foreground} />
             </TouchableOpacity>
             <TouchableOpacity onPress={togglePlayPause} style={styles.playerPlayBtn}>
               {isPlaying ? <Pause size={18} color="#fff" /> : <Play size={18} color="#fff" style={{ marginLeft: 2 }} />}
             </TouchableOpacity>
             <TouchableOpacity onPress={() => seekRelative(15)} style={styles.playerControlBtn}>
-              <SkipForward size={16} color={dark.foreground} />
+              <SkipForward size={16} color={c.foreground} />
             </TouchableOpacity>
           </View>
         </Animated.View>
@@ -293,88 +296,90 @@ export default function MeditationsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: dark.background },
+function makeStyles(c: ColorScheme) {
+  return StyleSheet.create({
+    container: { flex: 1, backgroundColor: c.background },
 
-  header: {
-    flexDirection: 'row', alignItems: 'center', gap: 14,
-    paddingHorizontal: 20, paddingTop: 52, paddingBottom: 8,
-  },
-  backBtn: {
-    width: 40, height: 40, borderRadius: 14,
-    backgroundColor: 'rgba(255,255,255,0.06)',
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)',
-    alignItems: 'center', justifyContent: 'center',
-  },
-  headerTitle: { fontSize: 17, fontWeight: '700', color: dark.foreground },
-  headerSub: { fontSize: 11, color: dark.mutedForeground },
+    header: {
+      flexDirection: 'row', alignItems: 'center', gap: 14,
+      paddingHorizontal: 20, paddingTop: 52, paddingBottom: 8,
+    },
+    backBtn: {
+      width: 40, height: 40, borderRadius: 14,
+      backgroundColor: c.muted,
+      borderWidth: 1, borderColor: c.border,
+      alignItems: 'center', justifyContent: 'center',
+    },
+    headerTitle: { fontSize: 17, fontWeight: '700', color: c.foreground },
+    headerSub: { fontSize: 11, color: c.mutedForeground },
 
-  intro: {
-    fontSize: 13, color: dark.mutedForeground, lineHeight: 20,
-    paddingHorizontal: 20, paddingBottom: 8,
-  },
+    intro: {
+      fontSize: 13, color: c.mutedForeground, lineHeight: 20,
+      paddingHorizontal: 20, paddingBottom: 8,
+    },
 
-  offlineBar: {
-    flexDirection: 'row', alignItems: 'center', gap: 10,
-    marginHorizontal: 20, marginBottom: 8, padding: 12,
-    backgroundColor: 'rgba(220,38,38,0.08)',
-    borderRadius: 12, borderWidth: 1, borderColor: 'rgba(220,38,38,0.2)',
-  },
-  offlineText: { fontSize: 13, color: dark.destructive, flex: 1 },
+    offlineBar: {
+      flexDirection: 'row', alignItems: 'center', gap: 10,
+      marginHorizontal: 20, marginBottom: 8, padding: 12,
+      backgroundColor: 'rgba(220,38,38,0.08)',
+      borderRadius: 12, borderWidth: 1, borderColor: 'rgba(220,38,38,0.2)',
+    },
+    offlineText: { fontSize: 13, color: c.destructive, flex: 1 },
 
-  scroll: { paddingHorizontal: 20, paddingBottom: 20, gap: 10 },
+    scroll: { paddingHorizontal: 20, paddingBottom: 20, gap: 10 },
 
-  meditationCard: {
-    flexDirection: 'row', alignItems: 'center', gap: 14,
-    backgroundColor: 'rgba(255,255,255,0.04)',
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)',
-    borderRadius: 22, padding: 16,
-  },
-  meditationCardActive: { borderColor: 'rgba(139,92,246,0.4)' },
-  iconBox: {
-    width: 52, height: 52, borderRadius: 16,
-    alignItems: 'center', justifyContent: 'center',
-  },
-  medTitle: { fontSize: 14, fontWeight: '600', color: dark.foreground },
-  medSub: { fontSize: 12, color: dark.mutedForeground, marginTop: 2 },
-  medProgressTrack: {
-    height: 3, backgroundColor: 'rgba(255,255,255,0.08)',
-    borderRadius: 2, overflow: 'hidden', marginTop: 6,
-  },
-  medProgressFill: { height: '100%', backgroundColor: dark.primary, borderRadius: 2 },
+    meditationCard: {
+      flexDirection: 'row', alignItems: 'center', gap: 14,
+      backgroundColor: c.muted,
+      borderWidth: 1, borderColor: c.border,
+      borderRadius: 22, padding: 16,
+    },
+    meditationCardActive: { borderColor: 'rgba(139,92,246,0.4)' },
+    iconBox: {
+      width: 52, height: 52, borderRadius: 16,
+      alignItems: 'center', justifyContent: 'center',
+    },
+    medTitle: { fontSize: 14, fontWeight: '600', color: c.foreground },
+    medSub: { fontSize: 12, color: c.mutedForeground, marginTop: 2 },
+    medProgressTrack: {
+      height: 3, backgroundColor: c.muted,
+      borderRadius: 2, overflow: 'hidden', marginTop: 6,
+    },
+    medProgressFill: { height: '100%', backgroundColor: c.primary, borderRadius: 2 },
 
-  attribution: {
-    fontSize: 11, color: dark.mutedForeground,
-    textAlign: 'center', paddingVertical: 12,
-  },
+    attribution: {
+      fontSize: 11, color: c.mutedForeground,
+      textAlign: 'center', paddingVertical: 12,
+    },
 
-  player: {
-    position: 'absolute', bottom: 0, left: 0, right: 0,
-    flexDirection: 'row', alignItems: 'center', gap: 12,
-    margin: 12, padding: 14,
-    backgroundColor: dark.card,
-    borderRadius: 22,
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)',
-    shadowColor: '#000', shadowOffset: { width: 0, height: -2 }, shadowRadius: 20, shadowOpacity: 0.4,
-    elevation: 12,
-  },
-  playerMuteBtn: {
-    width: 40, height: 40, borderRadius: 12,
-    backgroundColor: 'rgba(139,92,246,0.1)',
-    alignItems: 'center', justifyContent: 'center',
-  },
-  playerTitle: { fontSize: 13, fontWeight: '600', color: dark.foreground },
-  playerTime: { fontSize: 10, color: dark.mutedForeground, marginTop: 2 },
-  playerProgressTrack: {
-    height: 3, backgroundColor: 'rgba(255,255,255,0.08)',
-    borderRadius: 2, overflow: 'hidden', marginTop: 5,
-  },
-  playerProgressFill: { height: '100%', borderRadius: 2 },
-  playerControls: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  playerControlBtn: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
-  playerPlayBtn: {
-    width: 44, height: 44, borderRadius: 22,
-    backgroundColor: dark.primary,
-    alignItems: 'center', justifyContent: 'center',
-  },
-});
+    player: {
+      position: 'absolute', bottom: 0, left: 0, right: 0,
+      flexDirection: 'row', alignItems: 'center', gap: 12,
+      margin: 12, padding: 14,
+      backgroundColor: c.card,
+      borderRadius: 22,
+      borderWidth: 1, borderColor: c.border,
+      shadowColor: '#000', shadowOffset: { width: 0, height: -2 }, shadowRadius: 20, shadowOpacity: 0.4,
+      elevation: 12,
+    },
+    playerMuteBtn: {
+      width: 40, height: 40, borderRadius: 12,
+      backgroundColor: 'rgba(139,92,246,0.1)',
+      alignItems: 'center', justifyContent: 'center',
+    },
+    playerTitle: { fontSize: 13, fontWeight: '600', color: c.foreground },
+    playerTime: { fontSize: 10, color: c.mutedForeground, marginTop: 2 },
+    playerProgressTrack: {
+      height: 3, backgroundColor: c.muted,
+      borderRadius: 2, overflow: 'hidden', marginTop: 5,
+    },
+    playerProgressFill: { height: '100%', borderRadius: 2 },
+    playerControls: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+    playerControlBtn: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
+    playerPlayBtn: {
+      width: 44, height: 44, borderRadius: 22,
+      backgroundColor: c.primary,
+      alignItems: 'center', justifyContent: 'center',
+    },
+  });
+}

@@ -1,10 +1,10 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useMemo } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { useRouter } from 'expo-router';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import Animated, {
   FadeIn, FadeOut,
-  useSharedValue, withRepeat, withTiming, withSequence, useAnimatedStyle,
+  useSharedValue, withRepeat, withTiming, useAnimatedStyle,
 } from 'react-native-reanimated';
 import { LinearGradient } from 'expo-linear-gradient';
 import { ArrowLeft, Camera, VideoOff } from 'lucide-react-native';
@@ -13,7 +13,8 @@ import { useAppState } from '../lib/app-state';
 import { supabase } from '../lib/supabase';
 import { generateMockSnapshot, classifyState } from '../lib/stress-engine';
 import type { StressClassification } from '../lib/stress-engine';
-import { dark } from '../theme/colors';
+import { useColors } from '../hooks/use-colors';
+import type { ColorScheme } from '../theme/colors';
 
 type Phase = 'idle' | 'scanning' | 'analyzing' | 'done' | 'error';
 
@@ -22,13 +23,6 @@ const SCAN_MESSAGES = [
   'I see you. Analyzing facial markers…',
   'Almost there. Keep your shoulders soft.',
 ];
-
-const STATE_COLORS: Record<string, string> = {
-  panic: dark.amber,
-  anxiety: dark.accent,
-  depression: dark.secondary,
-  baseline: dark.primary,
-};
 
 export default function VibeScanScreen() {
   const router = useRouter();
@@ -41,8 +35,16 @@ export default function VibeScanScreen() {
   const [cameraError, setCameraError] = useState<string | null>(null);
   const cameraRef = useRef<CameraView>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const c = useColors();
+  const styles = useMemo(() => makeStyles(c), [c]);
 
-  // Idle animation: pulsing ring
+  const STATE_COLORS: Record<string, string> = {
+    panic: c.amber,
+    anxiety: c.accent,
+    depression: c.secondary,
+    baseline: c.primary,
+  };
+
   const ringScale = useSharedValue(1);
   const ringOpacity = useSharedValue(0.2);
   ringScale.value = withRepeat(withTiming(1.2, { duration: 3000 }), -1, true);
@@ -87,7 +89,6 @@ export default function VibeScanScreen() {
     setPhase('analyzing');
     setScanProgress(0);
 
-    // Progress animation during analysis
     let progress = 0;
     timerRef.current = setInterval(() => {
       progress = Math.min(progress + 3, 100);
@@ -139,7 +140,7 @@ export default function VibeScanScreen() {
     }
   };
 
-  const stateColor = result ? (STATE_COLORS[result.state] ?? dark.primary) : dark.primary;
+  const stateColor = result ? (STATE_COLORS[result.state] ?? c.primary) : c.primary;
   const stateGlow = result?.state === 'panic'
     ? 'rgba(245,158,11,0.2)'
     : result?.state === 'anxiety'
@@ -157,7 +158,7 @@ export default function VibeScanScreen() {
           activeOpacity={0.7}
           style={styles.backBtn}
         >
-          <ArrowLeft size={20} color={dark.foreground} />
+          <ArrowLeft size={20} color={c.foreground} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>VibeScan AI</Text>
       </View>
@@ -169,7 +170,7 @@ export default function VibeScanScreen() {
               <Animated.View style={[styles.idleRing, ringStyle]} />
               <View style={styles.idleRing2} />
               <View style={styles.idleCircle}>
-                <Camera size={40} color={`${dark.primary}80`} />
+                <Camera size={40} color={`${c.primary}80`} />
               </View>
             </View>
             <Text style={styles.idleTitle}>Ready to Scan</Text>
@@ -178,7 +179,7 @@ export default function VibeScanScreen() {
             </Text>
             {cameraError && (
               <View style={styles.errorRow}>
-                <VideoOff size={16} color={dark.destructive} />
+                <VideoOff size={16} color={c.destructive} />
                 <Text style={styles.errorText}>{cameraError}</Text>
               </View>
             )}
@@ -192,8 +193,8 @@ export default function VibeScanScreen() {
           <Animated.View key="scanning" entering={FadeIn.duration(400)} exiting={FadeOut.duration(300)} style={styles.cameraWrap}>
             <CameraView ref={cameraRef} style={StyleSheet.absoluteFill} facing="front" />
             <View style={styles.cameraOverlay}>
-              <View style={styles.faceFrame} />
-              <View style={styles.countdownBadge}>
+              <View style={[styles.faceFrame, { borderColor: c.primary }]} />
+              <View style={[styles.countdownBadge, { backgroundColor: c.primary }]}>
                 <Text style={styles.countdownText}>{countdown}</Text>
               </View>
               <Text style={styles.cameraHint}>Scanning in {countdown}…</Text>
@@ -205,7 +206,7 @@ export default function VibeScanScreen() {
           <Animated.View key="analyzing" entering={FadeIn.duration(400)} style={styles.analyzingWrap}>
             <View style={styles.scanCircleOuter}>
               <View style={styles.scanCircleInner}>
-                <Camera size={36} color={dark.primary} />
+                <Camera size={36} color={c.primary} />
               </View>
             </View>
             <View style={styles.progressTrack}>
@@ -222,7 +223,7 @@ export default function VibeScanScreen() {
 
         {phase === 'done' && result && (
           <Animated.View key="done" entering={FadeIn.duration(500)} style={styles.resultWrap}>
-            <View style={[styles.resultCard, { borderColor: stateGlow, backgroundColor: `${stateGlow}` }]}>
+            <View style={[styles.resultCard, { borderColor: stateGlow, backgroundColor: stateGlow }]}>
               <Text style={styles.resultCardLabel}>Your State</Text>
               <Text style={[styles.resultState, { color: stateColor }]}>
                 {result.state === 'panic' ? 'High Alert' :
@@ -245,7 +246,7 @@ export default function VibeScanScreen() {
 
             {result.state === 'panic' && (
               <TouchableOpacity onPress={() => router.push('/shield' as any)} style={[styles.actionBtn, { backgroundColor: 'rgba(245,158,11,0.15)', borderColor: 'rgba(245,158,11,0.3)' }]}>
-                <Text style={[styles.actionBtnText, { color: dark.amber }]}>Activate Shield →</Text>
+                <Text style={[styles.actionBtnText, { color: c.amber }]}>Activate Shield →</Text>
               </TouchableOpacity>
             )}
             {result.state === 'anxiety' && (
@@ -273,126 +274,122 @@ export default function VibeScanScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: dark.background },
+function makeStyles(c: ColorScheme) {
+  return StyleSheet.create({
+    container: { flex: 1, backgroundColor: c.background },
 
-  header: {
-    flexDirection: 'row', alignItems: 'center', gap: 14,
-    paddingHorizontal: 20, paddingTop: 52, paddingBottom: 12,
-  },
-  backBtn: {
-    width: 40, height: 40, borderRadius: 14,
-    backgroundColor: 'rgba(255,255,255,0.06)',
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)',
-    alignItems: 'center', justifyContent: 'center',
-  },
-  headerTitle: { fontSize: 18, fontWeight: '700', color: dark.foreground },
+    header: {
+      flexDirection: 'row', alignItems: 'center', gap: 14,
+      paddingHorizontal: 20, paddingTop: 52, paddingBottom: 12,
+    },
+    backBtn: {
+      width: 40, height: 40, borderRadius: 14,
+      backgroundColor: c.muted,
+      borderWidth: 1, borderColor: c.border,
+      alignItems: 'center', justifyContent: 'center',
+    },
+    headerTitle: { fontSize: 18, fontWeight: '700', color: c.foreground },
 
-  content: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24 },
+    content: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24 },
 
-  // Idle
-  idleWrap: { alignItems: 'center', width: '100%' },
-  idleCircleWrap: { width: 192, height: 192, alignItems: 'center', justifyContent: 'center', marginBottom: 28 },
-  idleRing: {
-    position: 'absolute', width: 192, height: 192, borderRadius: 96,
-    borderWidth: 2, borderColor: 'rgba(139,92,246,0.3)',
-  },
-  idleRing2: {
-    position: 'absolute', width: 148, height: 148, borderRadius: 74,
-    borderWidth: 1, borderColor: 'rgba(139,92,246,0.15)',
-  },
-  idleCircle: {
-    width: 120, height: 120, borderRadius: 60,
-    backgroundColor: 'rgba(255,255,255,0.04)',
-    borderWidth: 2, borderStyle: 'dashed', borderColor: 'rgba(139,92,246,0.3)',
-    alignItems: 'center', justifyContent: 'center',
-  },
-  idleTitle: {
-    fontSize: 26, fontWeight: '700', color: dark.foreground,
-    fontFamily: 'PlayfairDisplay_700Bold', marginBottom: 10,
-  },
-  idleSubtitle: {
-    fontSize: 14, color: dark.mutedForeground, textAlign: 'center',
-    lineHeight: 22, marginBottom: 28, maxWidth: 300,
-  },
-  errorRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 16 },
-  errorText: { fontSize: 13, color: dark.destructive, flex: 1 },
+    idleWrap: { alignItems: 'center', width: '100%' },
+    idleCircleWrap: { width: 192, height: 192, alignItems: 'center', justifyContent: 'center', marginBottom: 28 },
+    idleRing: {
+      position: 'absolute', width: 192, height: 192, borderRadius: 96,
+      borderWidth: 2, borderColor: 'rgba(139,92,246,0.3)',
+    },
+    idleRing2: {
+      position: 'absolute', width: 148, height: 148, borderRadius: 74,
+      borderWidth: 1, borderColor: 'rgba(139,92,246,0.15)',
+    },
+    idleCircle: {
+      width: 120, height: 120, borderRadius: 60,
+      backgroundColor: c.muted,
+      borderWidth: 2, borderStyle: 'dashed', borderColor: 'rgba(139,92,246,0.3)',
+      alignItems: 'center', justifyContent: 'center',
+    },
+    idleTitle: {
+      fontSize: 26, fontWeight: '700', color: c.foreground,
+      fontFamily: 'PlayfairDisplay_700Bold', marginBottom: 10,
+    },
+    idleSubtitle: {
+      fontSize: 14, color: c.mutedForeground, textAlign: 'center',
+      lineHeight: 22, marginBottom: 28, maxWidth: 300,
+    },
+    errorRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 16 },
+    errorText: { fontSize: 13, color: c.destructive, flex: 1 },
 
-  // Scanning (camera)
-  cameraWrap: { flex: 1, width: '100%' },
-  cameraOverlay: {
-    position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
-    alignItems: 'center', justifyContent: 'center',
-  },
-  faceFrame: {
-    width: 220, height: 280, borderRadius: 110,
-    borderWidth: 2, borderColor: dark.primary,
-    marginBottom: 28,
-  },
-  countdownBadge: {
-    position: 'absolute', top: 64,
-    width: 56, height: 56, borderRadius: 28,
-    backgroundColor: dark.primary,
-    alignItems: 'center', justifyContent: 'center',
-  },
-  countdownText: { fontSize: 28, fontWeight: '700', color: '#fff' },
-  cameraHint: {
-    color: '#fff', fontSize: 14, fontWeight: '600',
-    textShadowColor: '#000', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 4,
-  },
+    cameraWrap: { flex: 1, width: '100%' },
+    cameraOverlay: {
+      position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
+      alignItems: 'center', justifyContent: 'center',
+    },
+    faceFrame: {
+      width: 220, height: 280, borderRadius: 110,
+      borderWidth: 2, marginBottom: 28,
+    },
+    countdownBadge: {
+      position: 'absolute', top: 64,
+      width: 56, height: 56, borderRadius: 28,
+      alignItems: 'center', justifyContent: 'center',
+    },
+    countdownText: { fontSize: 28, fontWeight: '700', color: '#fff' },
+    cameraHint: {
+      color: '#fff', fontSize: 14, fontWeight: '600',
+      textShadowColor: '#000', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 4,
+    },
 
-  // Analyzing
-  analyzingWrap: { alignItems: 'center', width: '100%' },
-  scanCircleOuter: {
-    width: 120, height: 120, borderRadius: 60,
-    backgroundColor: 'rgba(139,92,246,0.08)',
-    borderWidth: 2, borderColor: 'rgba(139,92,246,0.3)',
-    alignItems: 'center', justifyContent: 'center',
-    marginBottom: 28,
-  },
-  scanCircleInner: {
-    width: 80, height: 80, borderRadius: 40,
-    backgroundColor: 'rgba(139,92,246,0.12)',
-    alignItems: 'center', justifyContent: 'center',
-  },
-  progressTrack: {
-    width: '100%', maxWidth: 280, height: 8,
-    backgroundColor: 'rgba(255,255,255,0.08)',
-    borderRadius: 4, overflow: 'hidden', marginBottom: 8,
-  },
-  progressFill: { height: '100%', borderRadius: 4 },
-  progressPct: { fontSize: 12, color: dark.mutedForeground, marginBottom: 10 },
-  analyzingMsg: { fontSize: 14, color: dark.foreground, fontWeight: '500', textAlign: 'center' },
+    analyzingWrap: { alignItems: 'center', width: '100%' },
+    scanCircleOuter: {
+      width: 120, height: 120, borderRadius: 60,
+      backgroundColor: 'rgba(139,92,246,0.08)',
+      borderWidth: 2, borderColor: 'rgba(139,92,246,0.3)',
+      alignItems: 'center', justifyContent: 'center',
+      marginBottom: 28,
+    },
+    scanCircleInner: {
+      width: 80, height: 80, borderRadius: 40,
+      backgroundColor: 'rgba(139,92,246,0.12)',
+      alignItems: 'center', justifyContent: 'center',
+    },
+    progressTrack: {
+      width: '100%', maxWidth: 280, height: 8,
+      backgroundColor: c.muted,
+      borderRadius: 4, overflow: 'hidden', marginBottom: 8,
+    },
+    progressFill: { height: '100%', borderRadius: 4 },
+    progressPct: { fontSize: 12, color: c.mutedForeground, marginBottom: 10 },
+    analyzingMsg: { fontSize: 14, color: c.foreground, fontWeight: '500', textAlign: 'center' },
 
-  // Result
-  resultWrap: { alignItems: 'center', width: '100%' },
-  resultCard: {
-    width: '100%', borderRadius: 24,
-    borderWidth: 1, padding: 24, marginBottom: 16,
-  },
-  resultCardLabel: {
-    fontSize: 10, fontWeight: '700', letterSpacing: 1.5,
-    color: dark.mutedForeground, textTransform: 'uppercase', marginBottom: 8,
-  },
-  resultState: { fontSize: 32, fontWeight: '700', fontFamily: 'PlayfairDisplay_700Bold', marginBottom: 8 },
-  resultDesc: { fontSize: 13, color: dark.mutedForeground, lineHeight: 20, marginBottom: 16 },
-  wellnessRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  wellnessLabel: { fontSize: 12, color: dark.mutedForeground, width: 56 },
-  wellnessTrack: { flex: 1, height: 6, backgroundColor: 'rgba(255,255,255,0.08)', borderRadius: 3, overflow: 'hidden' },
-  wellnessFill: { height: '100%', borderRadius: 3 },
-  wellnessPct: { fontSize: 12, fontWeight: '600', width: 36, textAlign: 'right' },
+    resultWrap: { alignItems: 'center', width: '100%' },
+    resultCard: {
+      width: '100%', borderRadius: 24,
+      borderWidth: 1, padding: 24, marginBottom: 16,
+    },
+    resultCardLabel: {
+      fontSize: 10, fontWeight: '700', letterSpacing: 1.5,
+      color: c.mutedForeground, textTransform: 'uppercase', marginBottom: 8,
+    },
+    resultState: { fontSize: 32, fontWeight: '700', fontFamily: 'PlayfairDisplay_700Bold', marginBottom: 8 },
+    resultDesc: { fontSize: 13, color: c.mutedForeground, lineHeight: 20, marginBottom: 16 },
+    wellnessRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+    wellnessLabel: { fontSize: 12, color: c.mutedForeground, width: 56 },
+    wellnessTrack: { flex: 1, height: 6, backgroundColor: c.muted, borderRadius: 3, overflow: 'hidden' },
+    wellnessFill: { height: '100%', borderRadius: 3 },
+    wellnessPct: { fontSize: 12, fontWeight: '600', width: 36, textAlign: 'right' },
 
-  actionBtn: {
-    width: '100%', height: 56, borderRadius: 16,
-    borderWidth: 1, alignItems: 'center', justifyContent: 'center', marginBottom: 10,
-  },
-  actionBtnText: { fontSize: 16, fontWeight: '700' },
-  primaryBtn: {
-    width: '100%', height: 52, borderRadius: 16,
-    backgroundColor: dark.primary,
-    alignItems: 'center', justifyContent: 'center', marginBottom: 10,
-  },
-  primaryBtnText: { color: '#fff', fontSize: 15, fontWeight: '600' },
-  scanAgainBtn: { paddingVertical: 10 },
-  scanAgainText: { fontSize: 14, color: dark.mutedForeground, fontWeight: '500' },
-});
+    actionBtn: {
+      width: '100%', height: 56, borderRadius: 16,
+      borderWidth: 1, alignItems: 'center', justifyContent: 'center', marginBottom: 10,
+    },
+    actionBtnText: { fontSize: 16, fontWeight: '700' },
+    primaryBtn: {
+      width: '100%', height: 52, borderRadius: 16,
+      backgroundColor: c.primary,
+      alignItems: 'center', justifyContent: 'center', marginBottom: 10,
+    },
+    primaryBtnText: { color: '#fff', fontSize: 15, fontWeight: '600' },
+    scanAgainBtn: { paddingVertical: 10 },
+    scanAgainText: { fontSize: 14, color: c.mutedForeground, fontWeight: '500' },
+  });
+}

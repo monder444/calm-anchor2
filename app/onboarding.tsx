@@ -1,12 +1,13 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useMemo } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import Animated, { FadeInRight, FadeOutLeft, FadeIn, useSharedValue, withRepeat, withTiming, useAnimatedStyle } from 'react-native-reanimated';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
-import { Zap, Cloud, Moon, Shield, Eye, Lock, Sprout, ChevronRight, Check } from 'lucide-react-native';
+import { Shield, Eye, Lock, Sprout, ChevronRight, Check } from 'lucide-react-native';
 import { AmbientOrbs } from '../components/ui/AmbientOrbs';
 import { useAppState } from '../lib/app-state';
-import { dark } from '../theme/colors';
+import { useColors } from '../hooks/use-colors';
+import type { ColorScheme } from '../theme/colors';
 
 const STEPS = ['mission', 'vibescan', 'shield-config', 'privacy', 'first-anchor'] as const;
 type Step = typeof STEPS[number];
@@ -15,6 +16,8 @@ export default function OnboardingScreen() {
   const [stepIndex, setStepIndex] = useState(0);
   const router = useRouter();
   const { setOnboarded, setConcern, setShieldMode } = useAppState();
+  const c = useColors();
+  const styles = useMemo(() => makeStyles(c), [c]);
   const currentStep = STEPS[stepIndex];
 
   const next = () => {
@@ -70,6 +73,8 @@ export default function OnboardingScreen() {
 }
 
 function MissionStep({ onSelect }: { onSelect: (c: string) => void }) {
+  const c = useColors();
+  const styles = useMemo(() => makeStyles(c), [c]);
   const OPTIONS = [
     { id: 'panic', emoji: '⚡', label: 'Panic Attacks', desc: 'Sudden overwhelming fear and physical symptoms' },
     { id: 'anxiety', emoji: '🌫️', label: 'Anxiety', desc: 'Persistent worry, tension, and unease' },
@@ -90,7 +95,7 @@ function MissionStep({ onSelect }: { onSelect: (c: string) => void }) {
               <Text style={styles.optionLabel}>{opt.label}</Text>
               <Text style={styles.optionDesc}>{opt.desc}</Text>
             </View>
-            <ChevronRight size={20} color={dark.mutedForeground} />
+            <ChevronRight size={20} color={c.mutedForeground} />
           </TouchableOpacity>
         ))}
       </View>
@@ -99,6 +104,8 @@ function MissionStep({ onSelect }: { onSelect: (c: string) => void }) {
 }
 
 function VibeScanIntroStep({ onNext }: { onNext: () => void }) {
+  const c = useColors();
+  const styles = useMemo(() => makeStyles(c), [c]);
   const scale = useSharedValue(1);
   const opacity = useSharedValue(0.2);
   scale.value = withRepeat(withTiming(1.2, { duration: 3000 }), -1, true);
@@ -113,7 +120,7 @@ function VibeScanIntroStep({ onNext }: { onNext: () => void }) {
       <View style={styles.vibeCircleWrap}>
         <Animated.View style={[styles.vibeRing, ringStyle]} />
         <View style={styles.vibeInner}>
-          <Eye size={48} color={dark.primary} />
+          <Eye size={48} color={c.primary} />
         </View>
       </View>
       <Text style={[styles.stepTitle, { textAlign: 'center' }]}>VibeScan AI</Text>
@@ -121,7 +128,7 @@ function VibeScanIntroStep({ onNext }: { onNext: () => void }) {
         A 30-second facial scan that reads your physiological stress markers using your camera.
       </Text>
       <View style={styles.privacyNote}>
-        <Lock size={16} color={dark.primary} />
+        <Lock size={16} color={c.primary} />
         <View style={{ flex: 1 }}>
           <Text style={styles.privacyNoteTitle}>100% On-Device</Text>
           <Text style={styles.privacyNoteText}>Video never leaves your phone. Only derived stress scores are stored.</Text>
@@ -135,6 +142,8 @@ function VibeScanIntroStep({ onNext }: { onNext: () => void }) {
 }
 
 function ShieldConfigStep({ onSelect }: { onSelect: (m: 'brave' | 'safety') => void }) {
+  const c = useColors();
+  const styles = useMemo(() => makeStyles(c), [c]);
   return (
     <View style={styles.stepContent}>
       <Text style={styles.stepTag}>Shield Mode</Text>
@@ -143,7 +152,7 @@ function ShieldConfigStep({ onSelect }: { onSelect: (m: 'brave' | 'safety') => v
       <View style={{ gap: 14, flex: 1 }}>
         <TouchableOpacity onPress={() => onSelect('brave')} activeOpacity={0.8} style={styles.modeCard}>
           <View style={styles.modeCardHeader}>
-            <Shield size={22} color={dark.primary} />
+            <Shield size={22} color={c.primary} />
             <Text style={styles.modeCardTitle}>Brave Voice</Text>
           </View>
           <Text style={styles.modeCardDesc}>
@@ -152,7 +161,7 @@ function ShieldConfigStep({ onSelect }: { onSelect: (m: 'brave' | 'safety') => v
         </TouchableOpacity>
         <TouchableOpacity onPress={() => onSelect('safety')} activeOpacity={0.8} style={styles.modeCard}>
           <View style={styles.modeCardHeader}>
-            <Eye size={22} color={dark.accent} />
+            <Eye size={22} color={c.accent} />
             <Text style={styles.modeCardTitle}>Grounding Guide</Text>
           </View>
           <Text style={styles.modeCardDesc}>
@@ -165,6 +174,8 @@ function ShieldConfigStep({ onSelect }: { onSelect: (m: 'brave' | 'safety') => v
 }
 
 function PrivacyStep({ onNext }: { onNext: () => void }) {
+  const c = useColors();
+  const styles = useMemo(() => makeStyles(c), [c]);
   const ITEMS = [
     'Face video never leaves your device',
     'Only derived stress scores are stored',
@@ -175,14 +186,14 @@ function PrivacyStep({ onNext }: { onNext: () => void }) {
   return (
     <View style={[styles.stepContent, { alignItems: 'center' }]}>
       <View style={styles.privacyIconWrap}>
-        <Lock size={40} color={dark.primary} />
+        <Lock size={40} color={c.primary} />
       </View>
       <Text style={[styles.stepTitle, { textAlign: 'center' }]}>Our Privacy Oath</Text>
       <View style={{ gap: 14, marginBottom: 32, width: '100%', maxWidth: 320 }}>
         {ITEMS.map((item, i) => (
           <View key={i} style={styles.privacyItemRow}>
             <View style={styles.checkCircle}>
-              <Check size={12} color={dark.primary} />
+              <Check size={12} color={c.primary} />
             </View>
             <Text style={styles.privacyItemText}>{item}</Text>
           </View>
@@ -196,11 +207,13 @@ function PrivacyStep({ onNext }: { onNext: () => void }) {
 }
 
 function FirstAnchorStep({ onComplete }: { onComplete: () => void }) {
+  const c = useColors();
+  const styles = useMemo(() => makeStyles(c), [c]);
   const [selected, setSelected] = useState<string | null>(null);
   const WINS = [
-    { id: 'water', emoji: '💧', label: 'Drink a glass of water' },
+    { id: 'water',   emoji: '💧', label: 'Drink a glass of water' },
     { id: 'stretch', emoji: '🙆', label: 'Stretch for 1 minute' },
-    { id: 'sunlight', emoji: '☀️', label: '1 minute of sunlight' },
+    { id: 'sunlight',emoji: '☀️', label: '1 minute of sunlight' },
     { id: 'breathe', emoji: '🌬️', label: 'Take 5 deep breaths' },
   ];
   const ty = useSharedValue(0);
@@ -211,7 +224,7 @@ function FirstAnchorStep({ onComplete }: { onComplete: () => void }) {
     <View style={styles.stepContent}>
       <View style={{ alignItems: 'center', marginBottom: 24 }}>
         <Animated.View style={floatStyle}>
-          <Sprout size={56} color={dark.primary} />
+          <Sprout size={56} color={c.primary} />
         </Animated.View>
         <Text style={[styles.stepTitle, { textAlign: 'center', marginTop: 12 }]}>Plant Your First Seed</Text>
         <Text style={[styles.stepSubtitle, { textAlign: 'center' }]}>
@@ -228,7 +241,7 @@ function FirstAnchorStep({ onComplete }: { onComplete: () => void }) {
           >
             <Text style={styles.winEmoji}>{w.emoji}</Text>
             <Text style={styles.winLabel}>{w.label}</Text>
-            {selected === w.id && <Check size={18} color={dark.primary} />}
+            {selected === w.id && <Check size={18} color={c.primary} />}
           </TouchableOpacity>
         ))}
       </View>
@@ -243,106 +256,108 @@ function FirstAnchorStep({ onComplete }: { onComplete: () => void }) {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: dark.background },
+function makeStyles(c: ColorScheme) {
+  return StyleSheet.create({
+    container: { flex: 1, backgroundColor: c.background },
 
-  progressRow: { flexDirection: 'row', gap: 6, paddingHorizontal: 20, paddingTop: 52 },
-  progressTrack: {
-    flex: 1, height: 4, borderRadius: 4,
-    backgroundColor: 'rgba(255,255,255,0.1)',
-    overflow: 'hidden',
-  },
+    progressRow: { flexDirection: 'row', gap: 6, paddingHorizontal: 20, paddingTop: 52 },
+    progressTrack: {
+      flex: 1, height: 4, borderRadius: 4,
+      backgroundColor: c.muted,
+      overflow: 'hidden',
+    },
 
-  stepContainer: { flex: 1, paddingHorizontal: 20, paddingTop: 24, paddingBottom: 32 },
-  stepContent: { flex: 1 },
+    stepContainer: { flex: 1, paddingHorizontal: 20, paddingTop: 24, paddingBottom: 32 },
+    stepContent: { flex: 1 },
 
-  stepTag: {
-    fontSize: 11, fontWeight: '700', letterSpacing: 2,
-    color: dark.primary, textTransform: 'uppercase', marginBottom: 10,
-  },
-  stepTitle: {
-    fontSize: 28, fontWeight: '700', color: dark.foreground,
-    fontFamily: 'PlayfairDisplay_700Bold', lineHeight: 36,
-    letterSpacing: -0.5, marginBottom: 10,
-  },
-  stepSubtitle: {
-    fontSize: 14, color: dark.mutedForeground, lineHeight: 22, marginBottom: 28,
-  },
+    stepTag: {
+      fontSize: 11, fontWeight: '700', letterSpacing: 2,
+      color: c.primary, textTransform: 'uppercase', marginBottom: 10,
+    },
+    stepTitle: {
+      fontSize: 28, fontWeight: '700', color: c.foreground,
+      fontFamily: 'PlayfairDisplay_700Bold', lineHeight: 36,
+      letterSpacing: -0.5, marginBottom: 10,
+    },
+    stepSubtitle: {
+      fontSize: 14, color: c.mutedForeground, lineHeight: 22, marginBottom: 28,
+    },
 
-  optionCard: {
-    flexDirection: 'row', alignItems: 'center', gap: 14,
-    backgroundColor: 'rgba(255,255,255,0.04)',
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)',
-    borderRadius: 24, padding: 18,
-  },
-  optionIconBox: {
-    width: 52, height: 52, borderRadius: 16,
-    backgroundColor: 'rgba(255,255,255,0.06)',
-    alignItems: 'center', justifyContent: 'center',
-  },
-  optionEmoji: { fontSize: 26 },
-  optionLabel: { fontSize: 16, fontWeight: '600', color: dark.foreground },
-  optionDesc: { fontSize: 13, color: dark.mutedForeground, marginTop: 2 },
+    optionCard: {
+      flexDirection: 'row', alignItems: 'center', gap: 14,
+      backgroundColor: c.muted,
+      borderWidth: 1, borderColor: c.border,
+      borderRadius: 24, padding: 18,
+    },
+    optionIconBox: {
+      width: 52, height: 52, borderRadius: 16,
+      backgroundColor: c.card,
+      alignItems: 'center', justifyContent: 'center',
+    },
+    optionEmoji: { fontSize: 26 },
+    optionLabel: { fontSize: 16, fontWeight: '600', color: c.foreground },
+    optionDesc: { fontSize: 13, color: c.mutedForeground, marginTop: 2 },
 
-  vibeCircleWrap: { width: 160, height: 160, alignItems: 'center', justifyContent: 'center', marginBottom: 28 },
-  vibeRing: {
-    position: 'absolute', width: 160, height: 160, borderRadius: 80,
-    borderWidth: 2, borderColor: 'rgba(139,92,246,0.3)',
-  },
-  vibeInner: {
-    width: 120, height: 120, borderRadius: 60,
-    backgroundColor: 'rgba(139,92,246,0.08)',
-    alignItems: 'center', justifyContent: 'center',
-  },
+    vibeCircleWrap: { width: 160, height: 160, alignItems: 'center', justifyContent: 'center', marginBottom: 28 },
+    vibeRing: {
+      position: 'absolute', width: 160, height: 160, borderRadius: 80,
+      borderWidth: 2, borderColor: 'rgba(139,92,246,0.3)',
+    },
+    vibeInner: {
+      width: 120, height: 120, borderRadius: 60,
+      backgroundColor: 'rgba(139,92,246,0.08)',
+      alignItems: 'center', justifyContent: 'center',
+    },
 
-  privacyNote: {
-    flexDirection: 'row', alignItems: 'flex-start', gap: 12,
-    backgroundColor: 'rgba(255,255,255,0.04)',
-    borderRadius: 16, padding: 16, marginBottom: 28, width: '100%', maxWidth: 320,
-  },
-  privacyNoteTitle: { fontSize: 13, fontWeight: '600', color: dark.foreground, marginBottom: 4 },
-  privacyNoteText: { fontSize: 12, color: dark.mutedForeground, lineHeight: 18 },
+    privacyNote: {
+      flexDirection: 'row', alignItems: 'flex-start', gap: 12,
+      backgroundColor: c.muted,
+      borderRadius: 16, padding: 16, marginBottom: 28, width: '100%', maxWidth: 320,
+    },
+    privacyNoteTitle: { fontSize: 13, fontWeight: '600', color: c.foreground, marginBottom: 4 },
+    privacyNoteText: { fontSize: 12, color: c.mutedForeground, lineHeight: 18 },
 
-  modeCard: {
-    backgroundColor: 'rgba(255,255,255,0.04)',
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)',
-    borderRadius: 24, padding: 20,
-  },
-  modeCardHeader: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 8 },
-  modeCardTitle: { fontSize: 17, fontWeight: '600', color: dark.foreground },
-  modeCardDesc: { fontSize: 13, color: dark.mutedForeground, lineHeight: 20 },
+    modeCard: {
+      backgroundColor: c.muted,
+      borderWidth: 1, borderColor: c.border,
+      borderRadius: 24, padding: 20,
+    },
+    modeCardHeader: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 8 },
+    modeCardTitle: { fontSize: 17, fontWeight: '600', color: c.foreground },
+    modeCardDesc: { fontSize: 13, color: c.mutedForeground, lineHeight: 20 },
 
-  privacyIconWrap: {
-    width: 80, height: 80, borderRadius: 40,
-    backgroundColor: 'rgba(139,92,246,0.1)',
-    alignItems: 'center', justifyContent: 'center',
-    marginBottom: 20,
-  },
-  privacyItemRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
-  checkCircle: {
-    width: 20, height: 20, borderRadius: 10,
-    backgroundColor: 'rgba(139,92,246,0.15)',
-    alignItems: 'center', justifyContent: 'center',
-    marginTop: 2,
-  },
-  privacyItemText: { flex: 1, fontSize: 14, color: dark.foreground, lineHeight: 22 },
+    privacyIconWrap: {
+      width: 80, height: 80, borderRadius: 40,
+      backgroundColor: 'rgba(139,92,246,0.1)',
+      alignItems: 'center', justifyContent: 'center',
+      marginBottom: 20,
+    },
+    privacyItemRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+    checkCircle: {
+      width: 20, height: 20, borderRadius: 10,
+      backgroundColor: 'rgba(139,92,246,0.15)',
+      alignItems: 'center', justifyContent: 'center',
+      marginTop: 2,
+    },
+    privacyItemText: { flex: 1, fontSize: 14, color: c.foreground, lineHeight: 22 },
 
-  winCard: {
-    flexDirection: 'row', alignItems: 'center', gap: 14,
-    backgroundColor: 'rgba(255,255,255,0.04)',
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)',
-    borderRadius: 18, padding: 16,
-  },
-  winCardActive: { borderColor: 'rgba(139,92,246,0.4)', backgroundColor: 'rgba(139,92,246,0.08)' },
-  winEmoji: { fontSize: 24 },
-  winLabel: { flex: 1, fontSize: 15, fontWeight: '500', color: dark.foreground },
+    winCard: {
+      flexDirection: 'row', alignItems: 'center', gap: 14,
+      backgroundColor: c.muted,
+      borderWidth: 1, borderColor: c.border,
+      borderRadius: 18, padding: 16,
+    },
+    winCardActive: { borderColor: 'rgba(139,92,246,0.4)', backgroundColor: 'rgba(139,92,246,0.08)' },
+    winEmoji: { fontSize: 24 },
+    winLabel: { flex: 1, fontSize: 15, fontWeight: '500', color: c.foreground },
 
-  primaryBtn: {
-    height: 54, borderRadius: 16,
-    backgroundColor: dark.primary,
-    alignItems: 'center', justifyContent: 'center',
-    marginTop: 16,
-  },
-  primaryBtnDisabled: { opacity: 0.4 },
-  primaryBtnText: { color: '#fff', fontSize: 16, fontWeight: '600' },
-});
+    primaryBtn: {
+      height: 54, borderRadius: 16,
+      backgroundColor: c.primary,
+      alignItems: 'center', justifyContent: 'center',
+      marginTop: 16,
+    },
+    primaryBtnDisabled: { opacity: 0.4 },
+    primaryBtnText: { color: '#fff', fontSize: 16, fontWeight: '600' },
+  });
+}

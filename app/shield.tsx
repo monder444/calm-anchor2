@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useMemo } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import Animated, {
   FadeIn, FadeOut, useSharedValue, withRepeat, withSequence, withTiming, useAnimatedStyle,
@@ -9,7 +9,8 @@ import * as Haptics from 'expo-haptics';
 import { X, Shield, Volume2, VolumeX } from 'lucide-react-native';
 import { AmbientOrbs } from '../components/ui/AmbientOrbs';
 import { useAppState } from '../lib/app-state';
-import { dark } from '../theme/colors';
+import { useColors } from '../hooks/use-colors';
+import type { ColorScheme } from '../theme/colors';
 
 const BRAVE_STEPS = [
   { text: "Hey… you're safe. This is just your body's alarm — it can't hurt you.", duration: 9000 },
@@ -33,6 +34,8 @@ const GROUNDING_PROMPTS = [
 export default function ShieldScreen() {
   const router = useRouter();
   const { shieldMode } = useAppState();
+  const c = useColors();
+  const styles = useMemo(() => makeStyles(c), [c]);
   const onExit = () => router.replace('/(tabs)' as any);
 
   return (
@@ -49,6 +52,8 @@ function BraveMode({ onExit }: { onExit: () => void }) {
   const [stepIndex, setStepIndex] = useState(0);
   const [heartbeatSpeed, setHeartbeatSpeed] = useState(0.8);
   const { voiceMuted, setVoiceMuted } = useAppState();
+  const c = useColors();
+  const styles = useMemo(() => makeStyles(c), [c]);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const current = BRAVE_STEPS[stepIndex];
   const done = stepIndex >= BRAVE_STEPS.length - 1;
@@ -99,23 +104,22 @@ function BraveMode({ onExit }: { onExit: () => void }) {
         style={styles.controlBtnLeft}
       >
         {voiceMuted
-          ? <VolumeX size={20} color={dark.mutedForeground} />
-          : <Volume2 size={20} color={dark.primary} />}
+          ? <VolumeX size={20} color={c.mutedForeground} />
+          : <Volume2 size={20} color={c.primary} />}
       </TouchableOpacity>
 
       <TouchableOpacity onPress={handleExit} style={styles.controlBtnRight}>
-        <X size={22} color={dark.mutedForeground} />
+        <X size={22} color={c.mutedForeground} />
       </TouchableOpacity>
 
-      {/* Pulsing heartbeat circle */}
       <Animated.View style={[styles.outerCircle, outerStyle]}>
         <Animated.View style={[styles.innerCircle, innerStyle]}>
-          <Shield size={40} color={dark.amber} />
+          <Shield size={40} color={c.amber} />
         </Animated.View>
       </Animated.View>
 
       <View style={styles.modeTag}>
-        <Volume2 size={14} color={dark.primary} />
+        <Volume2 size={14} color={c.primary} />
         <Text style={styles.modeTagText}>BRAVE VOICE</Text>
       </View>
 
@@ -137,6 +141,8 @@ function BraveMode({ onExit }: { onExit: () => void }) {
 function SafetyMode({ onExit }: { onExit: () => void }) {
   const [promptIndex, setPromptIndex] = useState(0);
   const { voiceMuted, setVoiceMuted } = useAppState();
+  const c = useColors();
+  const styles = useMemo(() => makeStyles(c), [c]);
   const current = GROUNDING_PROMPTS[promptIndex];
   const done = promptIndex >= GROUNDING_PROMPTS.length;
 
@@ -162,16 +168,16 @@ function SafetyMode({ onExit }: { onExit: () => void }) {
         style={styles.controlBtnLeft}
       >
         {voiceMuted
-          ? <VolumeX size={20} color={dark.mutedForeground} />
-          : <Volume2 size={20} color={dark.primary} />}
+          ? <VolumeX size={20} color={c.mutedForeground} />
+          : <Volume2 size={20} color={c.primary} />}
       </TouchableOpacity>
 
       <TouchableOpacity onPress={handleExit} style={styles.controlBtnRight}>
-        <X size={22} color={dark.mutedForeground} />
+        <X size={22} color={c.mutedForeground} />
       </TouchableOpacity>
 
       <View style={styles.modeTag}>
-        <Shield size={14} color={dark.primary} />
+        <Shield size={14} color={c.primary} />
         <Text style={styles.modeTagText}>GROUNDING GUIDE</Text>
       </View>
 
@@ -180,11 +186,9 @@ function SafetyMode({ onExit }: { onExit: () => void }) {
           <Animated.Text key={promptIndex} entering={FadeIn.duration(600)} exiting={FadeOut.duration(400)} style={styles.stepText}>
             {current.text}
           </Animated.Text>
-
           <TouchableOpacity onPress={advance} style={styles.groundingBtn}>
             <Text style={styles.groundingBtnText}>{current.action}</Text>
           </TouchableOpacity>
-
           <Text style={styles.stepCounter}>
             Step {promptIndex + 1} of {GROUNDING_PROMPTS.length}
           </Text>
@@ -203,73 +207,71 @@ function SafetyMode({ onExit }: { onExit: () => void }) {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: dark.background },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 32 },
+function makeStyles(c: ColorScheme) {
+  return StyleSheet.create({
+    container: { flex: 1, backgroundColor: c.background },
+    center: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 32 },
 
-  controlBtnLeft: {
-    position: 'absolute', top: 56, left: 20,
-    width: 48, height: 48, borderRadius: 16,
-    backgroundColor: 'rgba(255,255,255,0.06)',
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)',
-    alignItems: 'center', justifyContent: 'center',
-  },
-  controlBtnRight: {
-    position: 'absolute', top: 56, right: 20,
-    width: 48, height: 48, borderRadius: 16,
-    backgroundColor: 'rgba(255,255,255,0.06)',
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)',
-    alignItems: 'center', justifyContent: 'center',
-  },
+    controlBtnLeft: {
+      position: 'absolute', top: 56, left: 20,
+      width: 48, height: 48, borderRadius: 16,
+      backgroundColor: c.muted,
+      borderWidth: 1, borderColor: c.border,
+      alignItems: 'center', justifyContent: 'center',
+    },
+    controlBtnRight: {
+      position: 'absolute', top: 56, right: 20,
+      width: 48, height: 48, borderRadius: 16,
+      backgroundColor: c.muted,
+      borderWidth: 1, borderColor: c.border,
+      alignItems: 'center', justifyContent: 'center',
+    },
 
-  outerCircle: {
-    width: 144, height: 144, borderRadius: 72,
-    backgroundColor: 'rgba(245,158,11,0.08)',
-    borderWidth: 2, borderColor: 'rgba(245,158,11,0.2)',
-    alignItems: 'center', justifyContent: 'center',
-    marginBottom: 48,
-  },
-  innerCircle: {
-    width: 96, height: 96, borderRadius: 48,
-    backgroundColor: 'rgba(245,158,11,0.12)',
-    alignItems: 'center', justifyContent: 'center',
-  },
+    outerCircle: {
+      width: 144, height: 144, borderRadius: 72,
+      backgroundColor: 'rgba(245,158,11,0.08)',
+      borderWidth: 2, borderColor: 'rgba(245,158,11,0.2)',
+      alignItems: 'center', justifyContent: 'center',
+      marginBottom: 48,
+    },
+    innerCircle: {
+      width: 96, height: 96, borderRadius: 48,
+      backgroundColor: 'rgba(245,158,11,0.12)',
+      alignItems: 'center', justifyContent: 'center',
+    },
 
-  modeTag: {
-    flexDirection: 'row', alignItems: 'center', gap: 6,
-    marginBottom: 24,
-  },
-  modeTagText: {
-    fontSize: 11, fontWeight: '700', letterSpacing: 2,
-    color: dark.mutedForeground, textTransform: 'uppercase',
-  },
+    modeTag: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 24 },
+    modeTagText: {
+      fontSize: 11, fontWeight: '700', letterSpacing: 2,
+      color: c.mutedForeground, textTransform: 'uppercase',
+    },
 
-  stepText: {
-    fontSize: 20, fontWeight: '500', color: dark.foreground,
-    fontFamily: 'PlayfairDisplay_700Bold',
-    textAlign: 'center', lineHeight: 32, letterSpacing: 0.3,
-    marginBottom: 40,
-  },
+    stepText: {
+      fontSize: 20, fontWeight: '500', color: c.foreground,
+      fontFamily: 'PlayfairDisplay_700Bold',
+      textAlign: 'center', lineHeight: 32, letterSpacing: 0.3,
+      marginBottom: 40,
+    },
 
-  groundingBtn: {
-    width: '100%', maxWidth: 280, height: 76,
-    borderRadius: 24, backgroundColor: 'rgba(139,92,246,0.12)',
-    borderWidth: 2, borderColor: 'rgba(139,92,246,0.25)',
-    alignItems: 'center', justifyContent: 'center',
-    marginBottom: 20,
-  },
-  groundingBtnText: { fontSize: 20, fontWeight: '700', color: dark.primary },
+    groundingBtn: {
+      width: '100%', maxWidth: 280, height: 76,
+      borderRadius: 24, backgroundColor: 'rgba(139,92,246,0.12)',
+      borderWidth: 2, borderColor: 'rgba(139,92,246,0.25)',
+      alignItems: 'center', justifyContent: 'center',
+      marginBottom: 20,
+    },
+    groundingBtnText: { fontSize: 20, fontWeight: '700', color: c.primary },
+    stepCounter: { fontSize: 12, color: c.mutedForeground, fontWeight: '500' },
 
-  stepCounter: { fontSize: 12, color: dark.mutedForeground, fontWeight: '500' },
+    waveEmoji: { fontSize: 56, marginBottom: 20 },
+    doneTitle: { fontSize: 24, fontWeight: '700', color: c.foreground, fontFamily: 'PlayfairDisplay_700Bold', marginBottom: 8 },
+    doneSubtitle: { fontSize: 14, color: c.mutedForeground, marginBottom: 32, lineHeight: 22 },
 
-  waveEmoji: { fontSize: 56, marginBottom: 20 },
-  doneTitle: { fontSize: 24, fontWeight: '700', color: dark.foreground, fontFamily: 'PlayfairDisplay_700Bold', marginBottom: 8 },
-  doneSubtitle: { fontSize: 14, color: dark.mutedForeground, marginBottom: 32, lineHeight: 22 },
-
-  doneBtn: {
-    height: 54, paddingHorizontal: 40,
-    backgroundColor: dark.primary, borderRadius: 16,
-    alignItems: 'center', justifyContent: 'center', marginTop: 8,
-  },
-  doneBtnText: { color: '#fff', fontSize: 16, fontWeight: '600' },
-});
+    doneBtn: {
+      height: 54, paddingHorizontal: 40,
+      backgroundColor: c.primary, borderRadius: 16,
+      alignItems: 'center', justifyContent: 'center', marginTop: 8,
+    },
+    doneBtnText: { color: '#fff', fontSize: 16, fontWeight: '600' },
+  });
+}

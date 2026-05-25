@@ -1,8 +1,9 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, ActivityIndicator, StyleSheet } from 'react-native';
 import { useRouter } from 'expo-router';
 import { GlassCard } from '../components/ui/GlassCard';
-import { dark } from '../theme/colors';
+import { useColors } from '../hooks/use-colors';
+import type { ColorScheme } from '../theme/colors';
 import {
   PROVIDERS,
   type WearableProvider,
@@ -13,6 +14,8 @@ import {
 
 export default function WearableScreen() {
   const router = useRouter();
+  const c = useColors();
+  const styles = useMemo(() => makeStyles(c), [c]);
   const [connected, setConnected] = useState<WearableProvider | null>(null);
   const [connecting, setConnecting] = useState<WearableProvider | null>(null);
 
@@ -70,21 +73,23 @@ export default function WearableScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: dark.background },
-  scroll: { paddingHorizontal: 20, paddingTop: 56, paddingBottom: 40, gap: 12 },
-  backBtn: { marginBottom: 4 },
-  backText: { color: dark.primary, fontSize: 16 },
-  title: { fontSize: 26, fontWeight: '700', color: dark.foreground, fontFamily: 'PlayfairDisplay_700Bold' },
-  subtitle: { fontSize: 13, color: dark.mutedForeground, marginBottom: 8 },
-  card: { padding: 16, flexDirection: 'row', alignItems: 'center', gap: 12 },
-  cardActive: { borderColor: dark.primary },
-  icon: { fontSize: 28 },
-  info: { flex: 1 },
-  name: { fontSize: 14, fontWeight: '600', color: dark.foreground },
-  badge: { fontSize: 10, color: dark.amber, fontWeight: '600', marginTop: 2 },
-  connectBtn: { backgroundColor: dark.primary, paddingHorizontal: 14, paddingVertical: 7, borderRadius: 10 },
-  connectText: { color: '#fff', fontSize: 12, fontWeight: '600' },
-  disconnectBtn: { borderWidth: 1, borderColor: dark.border, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 10 },
-  disconnectText: { color: dark.mutedForeground, fontSize: 12 },
-});
+function makeStyles(c: ColorScheme) {
+  return StyleSheet.create({
+    container: { flex: 1, backgroundColor: c.background },
+    scroll: { paddingHorizontal: 20, paddingTop: 56, paddingBottom: 40, gap: 12 },
+    backBtn: { marginBottom: 4 },
+    backText: { color: c.primary, fontSize: 16 },
+    title: { fontSize: 26, fontWeight: '700', color: c.foreground, fontFamily: 'PlayfairDisplay_700Bold' },
+    subtitle: { fontSize: 13, color: c.mutedForeground, marginBottom: 8 },
+    card: { padding: 16, flexDirection: 'row', alignItems: 'center', gap: 12 },
+    cardActive: { borderColor: c.primary },
+    icon: { fontSize: 28 },
+    info: { flex: 1 },
+    name: { fontSize: 14, fontWeight: '600', color: c.foreground },
+    badge: { fontSize: 10, color: c.amber, fontWeight: '600', marginTop: 2 },
+    connectBtn: { backgroundColor: c.primary, paddingHorizontal: 14, paddingVertical: 7, borderRadius: 10 },
+    connectText: { color: '#fff', fontSize: 12, fontWeight: '600' },
+    disconnectBtn: { borderWidth: 1, borderColor: c.border, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 10 },
+    disconnectText: { color: c.mutedForeground, fontSize: 12 },
+  });
+}

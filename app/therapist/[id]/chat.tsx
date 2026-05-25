@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useCallback } from 'react';
+import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity, FlatList,
   KeyboardAvoidingView, Platform, StyleSheet, ActivityIndicator,
@@ -13,7 +13,8 @@ import CrisisCard from '../../../components/CrisisCard';
 import { supabase } from '../../../lib/supabase';
 import { useAuth } from '../../../hooks/use-auth';
 import { useSpeech } from '../../../hooks/use-speech';
-import { dark } from '../../../theme/colors';
+import { useColors } from '../../../hooks/use-colors';
+import type { ColorScheme } from '../../../theme/colors';
 
 interface Message {
   id: string;
@@ -27,6 +28,8 @@ export default function TherapistChatScreen() {
   const router = useRouter();
   const { session } = useAuth();
   const therapist = getTherapist(id);
+  const c = useColors();
+  const styles = useMemo(() => makeStyles(c), [c]);
 
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState('');
@@ -127,7 +130,7 @@ export default function TherapistChatScreen() {
       setMessages(prev => [...prev, assistantMsg]);
       await persistMessage('assistant', assistantMsg.content);
       if (ttsEnabled && (mode === 'voice' || fromVoice)) speech.speak(assistantMsg.content);
-    } catch (e: any) {
+    } catch {
       setError("I'm having trouble connecting right now. Please try again.");
     } finally {
       setLoading(false);
@@ -168,7 +171,7 @@ export default function TherapistChatScreen() {
       {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity onPress={() => router.back()} style={styles.headerBtn}>
-          <ArrowLeft size={16} color={dark.foreground} />
+          <ArrowLeft size={16} color={c.foreground} />
         </TouchableOpacity>
         <View style={styles.headerAvatar}>
           <Text style={styles.headerEmoji}>{therapist.avatarName}</Text>
@@ -182,11 +185,11 @@ export default function TherapistChatScreen() {
           style={styles.headerBtn}
         >
           {ttsEnabled
-            ? <Volume2 size={16} color={dark.mutedForeground} />
-            : <VolumeX size={16} color={dark.mutedForeground} />}
+            ? <Volume2 size={16} color={c.mutedForeground} />
+            : <VolumeX size={16} color={c.mutedForeground} />}
         </TouchableOpacity>
         <TouchableOpacity onPress={endSession} style={styles.headerBtn}>
-          <X size={16} color={dark.mutedForeground} />
+          <X size={16} color={c.mutedForeground} />
         </TouchableOpacity>
       </View>
 
@@ -217,7 +220,7 @@ export default function TherapistChatScreen() {
                 <Text style={{ fontSize: 14 }}>{therapist.avatarName}</Text>
               </View>
               <View style={styles.typingBubble}>
-                <ActivityIndicator size="small" color={dark.primary} />
+                <ActivityIndicator size="small" color={c.primary} />
               </View>
             </View>
           ) : null
@@ -227,7 +230,7 @@ export default function TherapistChatScreen() {
       {/* Error */}
       {error && (
         <Animated.View entering={FadeIn} style={styles.errorRow}>
-          <AlertTriangle size={14} color={dark.destructive} />
+          <AlertTriangle size={14} color={c.destructive} />
           <Text style={styles.errorText}>{error}</Text>
         </Animated.View>
       )}
@@ -262,16 +265,13 @@ export default function TherapistChatScreen() {
         </View>
       ) : (
         <View style={styles.inputBar}>
-          <TouchableOpacity
-            onPress={() => { setMode('voice'); }}
-            style={styles.inputMicBtn}
-          >
-            <Mic size={18} color={dark.mutedForeground} />
+          <TouchableOpacity onPress={() => setMode('voice')} style={styles.inputMicBtn}>
+            <Mic size={18} color={c.mutedForeground} />
           </TouchableOpacity>
           <TextInput
             style={styles.textInput}
             placeholder={`Message ${therapist.name}…`}
-            placeholderTextColor={dark.mutedForeground}
+            placeholderTextColor={c.mutedForeground}
             value={input}
             onChangeText={setInput}
             multiline
@@ -294,119 +294,119 @@ export default function TherapistChatScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: dark.background },
+function makeStyles(c: ColorScheme) {
+  return StyleSheet.create({
+    root: { flex: 1, backgroundColor: c.background },
 
-  header: {
-    flexDirection: 'row', alignItems: 'center', gap: 10,
-    paddingTop: 52, paddingBottom: 12, paddingHorizontal: 14,
-    borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.06)',
-  },
-  headerBtn: {
-    width: 36, height: 36, borderRadius: 10,
-    backgroundColor: 'rgba(255,255,255,0.06)',
-    alignItems: 'center', justifyContent: 'center',
-  },
-  headerAvatar: {
-    width: 36, height: 36, borderRadius: 18,
-    backgroundColor: 'rgba(139,92,246,0.12)',
-    borderWidth: 1, borderColor: 'rgba(139,92,246,0.25)',
-    alignItems: 'center', justifyContent: 'center',
-  },
-  headerEmoji: { fontSize: 18 },
-  headerName: { fontSize: 14, fontWeight: '600', color: dark.foreground },
-  headerSub: { fontSize: 10, color: dark.mutedForeground },
+    header: {
+      flexDirection: 'row', alignItems: 'center', gap: 10,
+      paddingTop: 52, paddingBottom: 12, paddingHorizontal: 14,
+      borderBottomWidth: 1, borderBottomColor: c.border,
+    },
+    headerBtn: {
+      width: 36, height: 36, borderRadius: 10,
+      backgroundColor: c.muted,
+      alignItems: 'center', justifyContent: 'center',
+    },
+    headerAvatar: {
+      width: 36, height: 36, borderRadius: 18,
+      backgroundColor: 'rgba(139,92,246,0.12)',
+      borderWidth: 1, borderColor: 'rgba(139,92,246,0.25)',
+      alignItems: 'center', justifyContent: 'center',
+    },
+    headerEmoji: { fontSize: 18 },
+    headerName: { fontSize: 14, fontWeight: '600', color: c.foreground },
+    headerSub: { fontSize: 10, color: c.mutedForeground },
 
-  listContent: { paddingHorizontal: 14, paddingTop: 16, paddingBottom: 8, gap: 10 },
-  messageRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
-  messageRowUser: { justifyContent: 'flex-end' },
-  messageRowAssistant: { justifyContent: 'flex-start' },
-  msgAvatar: {
-    width: 28, height: 28, borderRadius: 14,
-    backgroundColor: 'rgba(139,92,246,0.1)',
-    borderWidth: 1, borderColor: 'rgba(139,92,246,0.2)',
-    alignItems: 'center', justifyContent: 'center',
-  },
-  bubble: { maxWidth: '78%', borderRadius: 18, paddingHorizontal: 14, paddingVertical: 10 },
-  bubbleUser: { backgroundColor: dark.primary, borderBottomRightRadius: 6 },
-  bubbleAssistant: {
-    backgroundColor: 'rgba(255,255,255,0.06)',
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)',
-    borderBottomLeftRadius: 6,
-  },
-  bubbleText: { fontSize: 14, lineHeight: 22 },
-  bubbleTextUser: { color: '#fff' },
-  bubbleTextAssistant: { color: dark.foreground },
+    listContent: { paddingHorizontal: 14, paddingTop: 16, paddingBottom: 8, gap: 10 },
+    messageRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
+    messageRowUser: { justifyContent: 'flex-end' },
+    messageRowAssistant: { justifyContent: 'flex-start' },
+    msgAvatar: {
+      width: 28, height: 28, borderRadius: 14,
+      backgroundColor: 'rgba(139,92,246,0.1)',
+      borderWidth: 1, borderColor: 'rgba(139,92,246,0.2)',
+      alignItems: 'center', justifyContent: 'center',
+    },
+    bubble: { maxWidth: '78%', borderRadius: 18, paddingHorizontal: 14, paddingVertical: 10 },
+    bubbleUser: { backgroundColor: c.primary, borderBottomRightRadius: 6 },
+    bubbleAssistant: {
+      backgroundColor: c.muted,
+      borderWidth: 1, borderColor: c.border,
+      borderBottomLeftRadius: 6,
+    },
+    bubbleText: { fontSize: 14, lineHeight: 22 },
+    bubbleTextUser: { color: '#fff' },
+    bubbleTextAssistant: { color: c.foreground },
 
-  typingRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, paddingBottom: 4 },
-  typingBubble: {
-    backgroundColor: 'rgba(255,255,255,0.06)',
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)',
-    borderRadius: 18, borderBottomLeftRadius: 6,
-    paddingHorizontal: 16, paddingVertical: 12,
-  },
+    typingRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, paddingBottom: 4 },
+    typingBubble: {
+      backgroundColor: c.muted,
+      borderWidth: 1, borderColor: c.border,
+      borderRadius: 18, borderBottomLeftRadius: 6,
+      paddingHorizontal: 16, paddingVertical: 12,
+    },
 
-  errorRow: {
-    flexDirection: 'row', alignItems: 'center', gap: 8,
-    marginHorizontal: 14, marginBottom: 8,
-    backgroundColor: 'rgba(220,38,38,0.08)',
-    borderRadius: 12, padding: 10,
-    borderWidth: 1, borderColor: 'rgba(220,38,38,0.2)',
-  },
-  errorText: { fontSize: 12, color: dark.destructive, flex: 1 },
+    errorRow: {
+      flexDirection: 'row', alignItems: 'center', gap: 8,
+      marginHorizontal: 14, marginBottom: 8,
+      backgroundColor: 'rgba(220,38,38,0.08)',
+      borderRadius: 12, padding: 10,
+      borderWidth: 1, borderColor: 'rgba(220,38,38,0.2)',
+    },
+    errorText: { fontSize: 12, color: c.destructive, flex: 1 },
 
-  voiceArea: {
-    paddingHorizontal: 16, paddingTop: 12, paddingBottom: 16,
-  },
-  voiceStateText: {
-    textAlign: 'center', fontSize: 14, color: dark.mutedForeground,
-    fontWeight: '500', marginBottom: 20,
-  },
-  voiceControls: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 24 },
-  voiceControlBtn: { width: 48, height: 48 },
-  voiceControlLabel: { fontSize: 24, textAlign: 'center', lineHeight: 48 },
-  micBtn: {
-    width: 80, height: 80, borderRadius: 40,
-    backgroundColor: dark.primary,
-    alignItems: 'center', justifyContent: 'center',
-    overflow: 'hidden',
-  },
-  micBtnListening: { backgroundColor: dark.accent },
-  micRipple1: {
-    borderRadius: 40, borderWidth: 2, borderColor: 'rgba(139,92,246,0.3)',
-    transform: [{ scale: 1.3 }],
-  },
-  micRipple2: {
-    borderRadius: 40, borderWidth: 2, borderColor: 'rgba(139,92,246,0.15)',
-    transform: [{ scale: 1.6 }],
-  },
+    voiceArea: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 16 },
+    voiceStateText: {
+      textAlign: 'center', fontSize: 14, color: c.mutedForeground,
+      fontWeight: '500', marginBottom: 20,
+    },
+    voiceControls: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 24 },
+    voiceControlBtn: { width: 48, height: 48 },
+    voiceControlLabel: { fontSize: 24, textAlign: 'center', lineHeight: 48 },
+    micBtn: {
+      width: 80, height: 80, borderRadius: 40,
+      backgroundColor: c.primary,
+      alignItems: 'center', justifyContent: 'center',
+      overflow: 'hidden',
+    },
+    micBtnListening: { backgroundColor: c.accent },
+    micRipple1: {
+      borderRadius: 40, borderWidth: 2, borderColor: 'rgba(139,92,246,0.3)',
+      transform: [{ scale: 1.3 }],
+    },
+    micRipple2: {
+      borderRadius: 40, borderWidth: 2, borderColor: 'rgba(139,92,246,0.15)',
+      transform: [{ scale: 1.6 }],
+    },
 
-  inputBar: {
-    flexDirection: 'row', alignItems: 'flex-end',
-    paddingHorizontal: 12, paddingTop: 8, paddingBottom: 8,
-    borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.06)',
-    gap: 8,
-  },
-  inputMicBtn: {
-    width: 40, height: 40, borderRadius: 12,
-    backgroundColor: 'rgba(255,255,255,0.06)',
-    alignItems: 'center', justifyContent: 'center',
-  },
-  textInput: {
-    flex: 1, backgroundColor: 'rgba(255,255,255,0.06)',
-    borderRadius: 18, paddingHorizontal: 14, paddingTop: 10,
-    paddingBottom: 10, fontSize: 14, color: dark.foreground, maxHeight: 120,
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)',
-  },
-  sendBtn: {
-    width: 40, height: 40, borderRadius: 12,
-    backgroundColor: dark.primary,
-    alignItems: 'center', justifyContent: 'center',
-  },
-  sendBtnDisabled: { opacity: 0.4 },
+    inputBar: {
+      flexDirection: 'row', alignItems: 'flex-end',
+      paddingHorizontal: 12, paddingTop: 8, paddingBottom: 8,
+      borderTopWidth: 1, borderTopColor: c.border,
+      gap: 8,
+    },
+    inputMicBtn: {
+      width: 40, height: 40, borderRadius: 12,
+      backgroundColor: c.muted,
+      alignItems: 'center', justifyContent: 'center',
+    },
+    textInput: {
+      flex: 1, backgroundColor: c.muted,
+      borderRadius: 18, paddingHorizontal: 14, paddingTop: 10,
+      paddingBottom: 10, fontSize: 14, color: c.foreground, maxHeight: 120,
+      borderWidth: 1, borderColor: c.border,
+    },
+    sendBtn: {
+      width: 40, height: 40, borderRadius: 12,
+      backgroundColor: c.primary,
+      alignItems: 'center', justifyContent: 'center',
+    },
+    sendBtnDisabled: { opacity: 0.4 },
 
-  disclaimer: {
-    fontSize: 10, color: dark.mutedForeground,
-    textAlign: 'center', paddingBottom: 8, paddingTop: 2,
-  },
-});
+    disclaimer: {
+      fontSize: 10, color: c.mutedForeground,
+      textAlign: 'center', paddingBottom: 8, paddingTop: 2,
+    },
+  });
+}

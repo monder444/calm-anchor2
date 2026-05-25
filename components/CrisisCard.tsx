@@ -1,11 +1,16 @@
+import { useMemo } from 'react';
 import { View, Text, TouchableOpacity, Linking, StyleSheet } from 'react-native';
-import { dark } from '../theme/colors';
+import { useColors } from '../hooks/use-colors';
+import type { ColorScheme } from '../theme/colors';
 
 interface Props {
   onGoHome: () => void;
 }
 
 export default function CrisisCard({ onGoHome }: Props) {
+  const c = useColors();
+  const styles = useMemo(() => makeStyles(c), [c]);
+
   return (
     <View style={styles.overlay}>
       <View style={styles.card}>
@@ -37,42 +42,44 @@ export default function CrisisCard({ onGoHome }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
-  overlay: {
-    position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
-    backgroundColor: 'rgba(0,0,0,0.92)',
-    zIndex: 9999,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 24,
-  },
-  card: {
-    backgroundColor: dark.card,
-    borderRadius: 24,
-    padding: 28,
-    borderWidth: 1,
-    borderColor: dark.amber,
-    width: '100%',
-    maxWidth: 360,
-  },
-  title: { fontSize: 26, fontWeight: '700', color: dark.amber, fontFamily: 'PlayfairDisplay_700Bold', marginBottom: 12 },
-  body: { fontSize: 14, color: dark.foreground, lineHeight: 22, marginBottom: 24 },
-  primaryBtn: {
-    backgroundColor: dark.amber, borderRadius: 14, paddingVertical: 14,
-    paddingHorizontal: 20, marginBottom: 12, alignItems: 'center',
-  },
-  primaryBtnText: { color: '#000', fontWeight: '700', fontSize: 16 },
-  primaryBtnSub: { color: 'rgba(0,0,0,0.6)', fontSize: 11, marginTop: 2 },
-  secondaryBtn: {
-    borderWidth: 1, borderColor: dark.amber, borderRadius: 14,
-    paddingVertical: 12, paddingHorizontal: 20, marginBottom: 12, alignItems: 'center',
-  },
-  secondaryBtnText: { color: dark.amber, fontWeight: '600', fontSize: 14 },
-  secondaryBtnSub: { color: dark.mutedForeground, fontSize: 11, marginTop: 2 },
-  homeBtn: {
-    borderWidth: 1, borderColor: dark.border, borderRadius: 14,
-    paddingVertical: 12, paddingHorizontal: 20, marginBottom: 20, alignItems: 'center',
-  },
-  homeBtnText: { color: dark.mutedForeground, fontSize: 14 },
-  disclaimer: { fontSize: 10, color: dark.mutedForeground, textAlign: 'center', lineHeight: 16 },
-});
+function makeStyles(c: ColorScheme) {
+  return StyleSheet.create({
+    overlay: {
+      position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
+      backgroundColor: 'rgba(0,0,0,0.92)',
+      zIndex: 9999,
+      justifyContent: 'center',
+      alignItems: 'center',
+      padding: 24,
+    },
+    card: {
+      backgroundColor: c.card,
+      borderRadius: 24,
+      padding: 28,
+      borderWidth: 1,
+      borderColor: c.amber,
+      width: '100%',
+      maxWidth: 360,
+    },
+    title: { fontSize: 26, fontWeight: '700', color: c.amber, fontFamily: 'PlayfairDisplay_700Bold', marginBottom: 12 },
+    body: { fontSize: 14, color: c.foreground, lineHeight: 22, marginBottom: 24 },
+    primaryBtn: {
+      backgroundColor: c.amber, borderRadius: 14, paddingVertical: 14,
+      paddingHorizontal: 20, marginBottom: 12, alignItems: 'center',
+    },
+    primaryBtnText: { color: '#000', fontWeight: '700', fontSize: 16 },
+    primaryBtnSub: { color: 'rgba(0,0,0,0.6)', fontSize: 11, marginTop: 2 },
+    secondaryBtn: {
+      borderWidth: 1, borderColor: c.amber, borderRadius: 14,
+      paddingVertical: 12, paddingHorizontal: 20, marginBottom: 12, alignItems: 'center',
+    },
+    secondaryBtnText: { color: c.amber, fontWeight: '600', fontSize: 14 },
+    secondaryBtnSub: { color: c.mutedForeground, fontSize: 11, marginTop: 2 },
+    homeBtn: {
+      borderWidth: 1, borderColor: c.border, borderRadius: 14,
+      paddingVertical: 12, paddingHorizontal: 20, marginBottom: 20, alignItems: 'center',
+    },
+    homeBtnText: { color: c.mutedForeground, fontSize: 14 },
+    disclaimer: { fontSize: 10, color: c.mutedForeground, textAlign: 'center', lineHeight: 16 },
+  });
+}

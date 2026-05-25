@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet } from 'react-native';
 import { useRouter } from 'expo-router';
 import Animated, { FadeInDown } from 'react-native-reanimated';
@@ -6,13 +6,16 @@ import { AlertTriangle, ChevronRight } from 'lucide-react-native';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../hooks/use-auth';
 import { THERAPISTS } from '../../lib/therapists';
+import { useColors } from '../../hooks/use-colors';
+import type { ColorScheme } from '../../theme/colors';
 import { AmbientOrbs } from '../../components/ui/AmbientOrbs';
-import { dark } from '../../theme/colors';
 
 export default function TherapistSelectScreen() {
   const router = useRouter();
   const { session } = useAuth();
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const c = useColors();
+  const styles = useMemo(() => makeStyles(c), [c]);
 
   useEffect(() => {
     if (!session?.user?.id) return;
@@ -52,7 +55,7 @@ export default function TherapistSelectScreen() {
         {/* Disclaimer */}
         <Animated.View entering={FadeInDown.delay(60).duration(400)}>
           <View style={styles.disclaimer}>
-            <AlertTriangle size={16} color={dark.amber} style={{ marginTop: 2 }} />
+            <AlertTriangle size={16} color={c.amber} style={{ marginTop: 2 }} />
             <Text style={styles.disclaimerText}>
               AI wellness coaching — not a substitute for licensed therapy or crisis care.
             </Text>
@@ -75,7 +78,7 @@ export default function TherapistSelectScreen() {
                 <Text style={styles.therapistApproach}>{t.approach}</Text>
                 <Text style={styles.therapistDesc} numberOfLines={1}>{t.description}</Text>
               </View>
-              <ChevronRight size={16} color={dark.mutedForeground} />
+              <ChevronRight size={16} color={c.mutedForeground} />
             </TouchableOpacity>
           </Animated.View>
         ))}
@@ -97,49 +100,51 @@ export default function TherapistSelectScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: dark.background },
-  scroll: { paddingHorizontal: 20, paddingTop: 56, paddingBottom: 32, gap: 10 },
+function makeStyles(c: ColorScheme) {
+  return StyleSheet.create({
+    container: { flex: 1, backgroundColor: c.background },
+    scroll: { paddingHorizontal: 20, paddingTop: 56, paddingBottom: 32, gap: 10 },
 
-  guideLabel: { fontSize: 13, color: dark.mutedForeground, fontWeight: '500' },
-  title: {
-    fontSize: 28, fontWeight: '700', color: dark.foreground,
-    fontFamily: 'PlayfairDisplay_700Bold', marginBottom: 16,
-  },
+    guideLabel: { fontSize: 13, color: c.mutedForeground, fontWeight: '500' },
+    title: {
+      fontSize: 28, fontWeight: '700', color: c.foreground,
+      fontFamily: 'PlayfairDisplay_700Bold', marginBottom: 16,
+    },
 
-  disclaimer: {
-    flexDirection: 'row', alignItems: 'flex-start', gap: 10,
-    backgroundColor: 'rgba(255,255,255,0.04)',
-    borderWidth: 1, borderColor: 'rgba(245,158,11,0.2)',
-    borderRadius: 16, padding: 12, marginBottom: 4,
-  },
-  disclaimerText: { flex: 1, fontSize: 12, color: dark.mutedForeground, lineHeight: 18 },
+    disclaimer: {
+      flexDirection: 'row', alignItems: 'flex-start', gap: 10,
+      backgroundColor: c.muted,
+      borderWidth: 1, borderColor: 'rgba(245,158,11,0.2)',
+      borderRadius: 16, padding: 12, marginBottom: 4,
+    },
+    disclaimerText: { flex: 1, fontSize: 12, color: c.mutedForeground, lineHeight: 18 },
 
-  therapistCard: {
-    flexDirection: 'row', alignItems: 'center', gap: 14,
-    backgroundColor: 'rgba(255,255,255,0.04)',
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)',
-    borderRadius: 24, padding: 14,
-  },
-  therapistCardSelected: {
-    borderColor: 'rgba(139,92,246,0.4)',
-    backgroundColor: 'rgba(139,92,246,0.06)',
-  },
-  therapistAvatar: {
-    width: 52, height: 52, borderRadius: 16,
-    backgroundColor: 'rgba(255,255,255,0.06)',
-    alignItems: 'center', justifyContent: 'center',
-  },
-  therapistEmoji: { fontSize: 28 },
-  therapistName: { fontSize: 14, fontWeight: '600', color: dark.foreground },
-  therapistApproach: { fontSize: 11, color: dark.primary, fontWeight: '600', marginTop: 2 },
-  therapistDesc: { fontSize: 12, color: dark.mutedForeground, marginTop: 2 },
+    therapistCard: {
+      flexDirection: 'row', alignItems: 'center', gap: 14,
+      backgroundColor: c.muted,
+      borderWidth: 1, borderColor: c.border,
+      borderRadius: 24, padding: 14,
+    },
+    therapistCardSelected: {
+      borderColor: 'rgba(139,92,246,0.4)',
+      backgroundColor: 'rgba(139,92,246,0.06)',
+    },
+    therapistAvatar: {
+      width: 52, height: 52, borderRadius: 16,
+      backgroundColor: c.card,
+      alignItems: 'center', justifyContent: 'center',
+    },
+    therapistEmoji: { fontSize: 28 },
+    therapistName: { fontSize: 14, fontWeight: '600', color: c.foreground },
+    therapistApproach: { fontSize: 11, color: c.primary, fontWeight: '600', marginTop: 2 },
+    therapistDesc: { fontSize: 12, color: c.mutedForeground, marginTop: 2 },
 
-  continueBtn: {
-    height: 52, borderRadius: 16,
-    backgroundColor: dark.primary,
-    alignItems: 'center', justifyContent: 'center',
-    marginTop: 8,
-  },
-  continueBtnText: { color: '#fff', fontSize: 15, fontWeight: '600' },
-});
+    continueBtn: {
+      height: 52, borderRadius: 16,
+      backgroundColor: c.primary,
+      alignItems: 'center', justifyContent: 'center',
+      marginTop: 8,
+    },
+    continueBtnText: { color: '#fff', fontSize: 15, fontWeight: '600' },
+  });
+}

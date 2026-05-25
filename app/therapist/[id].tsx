@@ -1,10 +1,12 @@
+import { useMemo } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import Animated, { FadeInDown, FadeIn } from 'react-native-reanimated';
 import { ArrowLeft, AlertTriangle, Mic, MessageCircle } from 'lucide-react-native';
 import { AmbientOrbs } from '../../components/ui/AmbientOrbs';
 import { getTherapist } from '../../lib/therapists';
-import { dark } from '../../theme/colors';
+import { useColors } from '../../hooks/use-colors';
+import type { ColorScheme } from '../../theme/colors';
 
 const ALL_TOPICS = [
   { emoji: '😰', label: 'Anxiety' },
@@ -31,6 +33,8 @@ export default function TherapistIntroScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const therapist = getTherapist(id);
+  const c = useColors();
+  const styles = useMemo(() => makeStyles(c), [c]);
 
   if (!therapist) return null;
 
@@ -50,7 +54,7 @@ export default function TherapistIntroScreen() {
         {/* Header */}
         <View style={styles.header}>
           <TouchableOpacity onPress={() => router.back()} activeOpacity={0.7} style={styles.backBtn}>
-            <ArrowLeft size={20} color={dark.foreground} />
+            <ArrowLeft size={20} color={c.foreground} />
           </TouchableOpacity>
           <View>
             <Text style={styles.headerName}>{therapist.name}</Text>
@@ -72,7 +76,7 @@ export default function TherapistIntroScreen() {
         {/* Disclaimer */}
         <Animated.View entering={FadeInDown.delay(100).duration(400)}>
           <View style={styles.disclaimer}>
-            <AlertTriangle size={13} color={dark.amber} style={{ marginTop: 2 }} />
+            <AlertTriangle size={13} color={c.amber} style={{ marginTop: 2 }} />
             <Text style={styles.disclaimerText}>
               AI wellness guide — not licensed therapy.{' '}
               <Text style={styles.safetyLink} onPress={() => router.push('/safety' as any)}>
@@ -117,7 +121,7 @@ export default function TherapistIntroScreen() {
             activeOpacity={0.8}
             style={styles.textBtn}
           >
-            <MessageCircle size={16} color={dark.foreground} />
+            <MessageCircle size={16} color={c.foreground} />
             <Text style={styles.textBtnText}>Start Text Session</Text>
           </TouchableOpacity>
         </Animated.View>
@@ -127,70 +131,72 @@ export default function TherapistIntroScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: dark.background },
-  scroll: { paddingHorizontal: 20, paddingTop: 56, paddingBottom: 32, gap: 20 },
+function makeStyles(c: ColorScheme) {
+  return StyleSheet.create({
+    container: { flex: 1, backgroundColor: c.background },
+    scroll: { paddingHorizontal: 20, paddingTop: 56, paddingBottom: 32, gap: 20 },
 
-  header: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  backBtn: {
-    width: 40, height: 40, borderRadius: 14,
-    backgroundColor: 'rgba(255,255,255,0.06)',
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)',
-    alignItems: 'center', justifyContent: 'center',
-  },
-  headerName: { fontSize: 16, fontWeight: '700', color: dark.foreground },
-  headerSub: { fontSize: 11, color: dark.mutedForeground },
+    header: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+    backBtn: {
+      width: 40, height: 40, borderRadius: 14,
+      backgroundColor: c.muted,
+      borderWidth: 1, borderColor: c.border,
+      alignItems: 'center', justifyContent: 'center',
+    },
+    headerName: { fontSize: 16, fontWeight: '700', color: c.foreground },
+    headerSub: { fontSize: 11, color: c.mutedForeground },
 
-  avatarSection: { alignItems: 'center', paddingVertical: 8 },
-  avatarCircle: {
-    width: 100, height: 100, borderRadius: 50,
-    backgroundColor: 'rgba(139,92,246,0.12)',
-    borderWidth: 2, borderColor: 'rgba(139,92,246,0.25)',
-    alignItems: 'center', justifyContent: 'center',
-    marginBottom: 16,
-  },
-  avatarEmoji: { fontSize: 48 },
-  greeting1: {
-    fontSize: 22, fontWeight: '700', color: dark.foreground,
-    fontFamily: 'PlayfairDisplay_700Bold', textAlign: 'center', marginBottom: 6,
-  },
-  greeting2: { fontSize: 14, color: dark.mutedForeground, textAlign: 'center', maxWidth: 280, lineHeight: 22 },
+    avatarSection: { alignItems: 'center', paddingVertical: 8 },
+    avatarCircle: {
+      width: 100, height: 100, borderRadius: 50,
+      backgroundColor: 'rgba(139,92,246,0.12)',
+      borderWidth: 2, borderColor: 'rgba(139,92,246,0.25)',
+      alignItems: 'center', justifyContent: 'center',
+      marginBottom: 16,
+    },
+    avatarEmoji: { fontSize: 48 },
+    greeting1: {
+      fontSize: 22, fontWeight: '700', color: c.foreground,
+      fontFamily: 'PlayfairDisplay_700Bold', textAlign: 'center', marginBottom: 6,
+    },
+    greeting2: { fontSize: 14, color: c.mutedForeground, textAlign: 'center', maxWidth: 280, lineHeight: 22 },
 
-  disclaimer: {
-    flexDirection: 'row', alignItems: 'flex-start', gap: 8,
-    backgroundColor: 'rgba(255,255,255,0.04)',
-    borderWidth: 1, borderColor: 'rgba(245,158,11,0.2)',
-    borderRadius: 14, padding: 10,
-  },
-  disclaimerText: { flex: 1, fontSize: 11, color: dark.mutedForeground, lineHeight: 17 },
-  safetyLink: { color: dark.primary, fontWeight: '600' },
+    disclaimer: {
+      flexDirection: 'row', alignItems: 'flex-start', gap: 8,
+      backgroundColor: c.muted,
+      borderWidth: 1, borderColor: 'rgba(245,158,11,0.2)',
+      borderRadius: 14, padding: 10,
+    },
+    disclaimerText: { flex: 1, fontSize: 11, color: c.mutedForeground, lineHeight: 17 },
+    safetyLink: { color: c.primary, fontWeight: '600' },
 
-  topicsLabel: {
-    fontSize: 10, fontWeight: '700', letterSpacing: 1.5,
-    color: dark.mutedForeground, textTransform: 'uppercase', marginBottom: 12,
-  },
-  topicsWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  topicChip: {
-    flexDirection: 'row', alignItems: 'center', gap: 6,
-    backgroundColor: 'rgba(255,255,255,0.04)',
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)',
-    borderRadius: 16, paddingHorizontal: 12, paddingVertical: 8,
-  },
-  topicEmoji: { fontSize: 14 },
-  topicLabel: { fontSize: 13, color: dark.foreground, fontWeight: '500' },
+    topicsLabel: {
+      fontSize: 10, fontWeight: '700', letterSpacing: 1.5,
+      color: c.mutedForeground, textTransform: 'uppercase', marginBottom: 12,
+    },
+    topicsWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+    topicChip: {
+      flexDirection: 'row', alignItems: 'center', gap: 6,
+      backgroundColor: c.muted,
+      borderWidth: 1, borderColor: c.border,
+      borderRadius: 16, paddingHorizontal: 12, paddingVertical: 8,
+    },
+    topicEmoji: { fontSize: 14 },
+    topicLabel: { fontSize: 13, color: c.foreground, fontWeight: '500' },
 
-  ctaSection: { gap: 10, paddingTop: 4 },
-  voiceBtn: {
-    height: 54, borderRadius: 16,
-    backgroundColor: dark.primary,
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10,
-  },
-  voiceBtnText: { color: '#fff', fontSize: 15, fontWeight: '600' },
-  textBtn: {
-    height: 48, borderRadius: 14,
-    backgroundColor: 'rgba(255,255,255,0.04)',
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)',
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
-  },
-  textBtnText: { color: dark.foreground, fontSize: 14, fontWeight: '500' },
-});
+    ctaSection: { gap: 10, paddingTop: 4 },
+    voiceBtn: {
+      height: 54, borderRadius: 16,
+      backgroundColor: c.primary,
+      flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10,
+    },
+    voiceBtnText: { color: '#fff', fontSize: 15, fontWeight: '600' },
+    textBtn: {
+      height: 48, borderRadius: 14,
+      backgroundColor: c.muted,
+      borderWidth: 1, borderColor: c.border,
+      flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
+    },
+    textBtnText: { color: c.foreground, fontSize: 14, fontWeight: '500' },
+  });
+}

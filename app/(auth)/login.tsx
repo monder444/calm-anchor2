@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity, KeyboardAvoidingView,
   Platform, StyleSheet, ScrollView, Alert,
@@ -7,7 +7,8 @@ import Animated, { FadeInDown } from 'react-native-reanimated';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Mail, Lock, User, ArrowRight, Eye, EyeOff } from 'lucide-react-native';
 import { useRouter } from 'expo-router';
-import { dark } from '../../theme/colors';
+import { useColors } from '../../hooks/use-colors';
+import type { ColorScheme } from '../../theme/colors';
 import { AmbientOrbs } from '../../components/ui/AmbientOrbs';
 import { useAuth } from '../../hooks/use-auth';
 
@@ -16,6 +17,8 @@ type Mode = 'login' | 'signup' | 'forgot';
 export default function AuthScreen() {
   const router = useRouter();
   const { signIn, signUp, resetPassword } = useAuth();
+  const c = useColors();
+  const styles = useMemo(() => makeStyles(c), [c]);
 
   const [mode, setMode] = useState<Mode>('login');
   const [email, setEmail] = useState('');
@@ -86,13 +89,13 @@ export default function AuthScreen() {
         <Animated.View entering={FadeInDown.delay(100).duration(500)} style={styles.form}>
           {mode === 'signup' && (
             <View style={styles.inputWrapper}>
-              <User size={16} color={dark.mutedForeground} style={styles.inputIcon} />
+              <User size={16} color={c.mutedForeground} style={styles.inputIcon} />
               <TextInput
                 style={styles.input}
                 value={displayName}
                 onChangeText={setDisplayName}
                 placeholder="Display name"
-                placeholderTextColor={dark.mutedForeground}
+                placeholderTextColor={c.mutedForeground}
                 autoCapitalize="words"
                 autoCorrect={false}
               />
@@ -100,13 +103,13 @@ export default function AuthScreen() {
           )}
 
           <View style={styles.inputWrapper}>
-            <Mail size={16} color={dark.mutedForeground} style={styles.inputIcon} />
+            <Mail size={16} color={c.mutedForeground} style={styles.inputIcon} />
             <TextInput
               style={styles.input}
               value={email}
               onChangeText={setEmail}
               placeholder="Email"
-              placeholderTextColor={dark.mutedForeground}
+              placeholderTextColor={c.mutedForeground}
               keyboardType="email-address"
               autoCapitalize="none"
               autoCorrect={false}
@@ -115,20 +118,20 @@ export default function AuthScreen() {
 
           {mode !== 'forgot' && (
             <View style={styles.inputWrapper}>
-              <Lock size={16} color={dark.mutedForeground} style={styles.inputIcon} />
+              <Lock size={16} color={c.mutedForeground} style={styles.inputIcon} />
               <TextInput
                 style={[styles.input, styles.inputWithTrail]}
                 value={password}
                 onChangeText={setPassword}
                 placeholder="Password"
-                placeholderTextColor={dark.mutedForeground}
+                placeholderTextColor={c.mutedForeground}
                 secureTextEntry={!showPassword}
                 autoCapitalize="none"
               />
               <TouchableOpacity onPress={() => setShowPassword(v => !v)} style={styles.eyeBtn}>
                 {showPassword
-                  ? <EyeOff size={16} color={dark.mutedForeground} />
-                  : <Eye size={16} color={dark.mutedForeground} />
+                  ? <EyeOff size={16} color={c.mutedForeground} />
+                  : <Eye size={16} color={c.mutedForeground} />
                 }
               </TouchableOpacity>
             </View>
@@ -185,52 +188,54 @@ export default function AuthScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: dark.background },
-  scroll: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: 24, paddingVertical: 48 },
+function makeStyles(c: ColorScheme) {
+  return StyleSheet.create({
+    container: { flex: 1, backgroundColor: c.background },
+    scroll: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: 24, paddingVertical: 48 },
 
-  header: { alignItems: 'center', marginBottom: 40 },
-  logoBox: {
-    width: 64, height: 64, borderRadius: 20,
-    alignItems: 'center', justifyContent: 'center', marginBottom: 20,
-  },
-  logoLetter: {
-    fontSize: 28, fontWeight: '700', color: '#fff',
-    fontFamily: 'PlayfairDisplay_700Bold',
-  },
-  title: {
-    fontSize: 30, fontWeight: '700', color: dark.foreground,
-    fontFamily: 'PlayfairDisplay_700Bold', letterSpacing: -0.5, marginBottom: 10,
-  },
-  subtitle: { fontSize: 14, color: dark.mutedForeground, textAlign: 'center', lineHeight: 20 },
+    header: { alignItems: 'center', marginBottom: 40 },
+    logoBox: {
+      width: 64, height: 64, borderRadius: 20,
+      alignItems: 'center', justifyContent: 'center', marginBottom: 20,
+    },
+    logoLetter: {
+      fontSize: 28, fontWeight: '700', color: '#fff',
+      fontFamily: 'PlayfairDisplay_700Bold',
+    },
+    title: {
+      fontSize: 30, fontWeight: '700', color: c.foreground,
+      fontFamily: 'PlayfairDisplay_700Bold', letterSpacing: -0.5, marginBottom: 10,
+    },
+    subtitle: { fontSize: 14, color: c.mutedForeground, textAlign: 'center', lineHeight: 20 },
 
-  form: { gap: 12 },
-  inputWrapper: {
-    flexDirection: 'row', alignItems: 'center',
-    backgroundColor: 'rgba(139,92,246,0.08)',
-    borderRadius: 16, borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)',
-    paddingHorizontal: 16,
-  },
-  inputIcon: { marginRight: 10 },
-  input: {
-    flex: 1, paddingVertical: 16, fontSize: 14,
-    color: dark.foreground,
-  },
-  inputWithTrail: { paddingRight: 8 },
-  eyeBtn: { padding: 4 },
+    form: { gap: 12 },
+    inputWrapper: {
+      flexDirection: 'row', alignItems: 'center',
+      backgroundColor: c.muted,
+      borderRadius: 16, borderWidth: 1, borderColor: c.border,
+      paddingHorizontal: 16,
+    },
+    inputIcon: { marginRight: 10 },
+    input: {
+      flex: 1, paddingVertical: 16, fontSize: 14,
+      color: c.foreground,
+    },
+    inputWithTrail: { paddingRight: 8 },
+    eyeBtn: { padding: 4 },
 
-  forgotLink: {
-    fontSize: 12, color: dark.primary, fontWeight: '600', marginLeft: 2, marginTop: 2,
-  },
+    forgotLink: {
+      fontSize: 12, color: c.primary, fontWeight: '600', marginLeft: 2, marginTop: 2,
+    },
 
-  submitBtn: {
-    borderRadius: 16, paddingVertical: 16,
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
-    marginTop: 4,
-  },
-  submitLabel: { color: '#fff', fontSize: 15, fontWeight: '600' },
+    submitBtn: {
+      borderRadius: 16, paddingVertical: 16,
+      flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
+      marginTop: 4,
+    },
+    submitLabel: { color: '#fff', fontSize: 15, fontWeight: '600' },
 
-  footer: { alignItems: 'center', marginTop: 32 },
-  footerText: { fontSize: 14, color: dark.mutedForeground },
-  footerLink: { color: dark.primary, fontWeight: '700' },
-});
+    footer: { alignItems: 'center', marginTop: 32 },
+    footerText: { fontSize: 14, color: c.mutedForeground },
+    footerLink: { color: c.primary, fontWeight: '700' },
+  });
+}
