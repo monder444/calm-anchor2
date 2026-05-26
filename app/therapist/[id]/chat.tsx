@@ -12,6 +12,10 @@ import { containsCrisisLanguage } from '../../../lib/crisis-keywords';
 import CrisisCard from '../../../components/CrisisCard';
 import { supabase } from '../../../lib/supabase';
 import { useAuth } from '../../../hooks/use-auth';
+import { useAppState } from '../../../lib/app-state';
+import {
+  DAILY_MSG_LIMIT, getUsageToday, todayString,
+} from '../../../lib/subscription';
 import { useSpeech } from '../../../hooks/use-speech';
 import { callGemini } from '../../../lib/gemini-client';
 import { useColors } from '../../../hooks/use-colors';
@@ -57,6 +61,8 @@ export default function TherapistChatScreen() {
   const { id, topic, voiceMode: voiceModeParam } = useLocalSearchParams<{ id: string; topic?: string; voiceMode?: string }>();
   const router = useRouter();
   const { session } = useAuth();
+  const { plan, therapistMsgUsage, setTherapistMsgUsage } = useAppState();
+  const isPremium = plan === 'premium';
   const therapist = getTherapist(id);
   const c = useColors();
   const insets = useSafeAreaInsets();
@@ -70,6 +76,7 @@ export default function TherapistChatScreen() {
   const [mode, setMode] = useState<'text' | 'voice'>(voiceModeParam === '1' ? 'voice' : 'text');
   const [ttsEnabled, setTtsEnabled] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [showUpgradePrompt, setShowUpgradePrompt] = useState(false);
   const listRef = useRef<FlatList<Message>>(null);
   const speech = useSpeech();
 
@@ -134,6 +141,14 @@ export default function TherapistChatScreen() {
       return;
     }
 
+    // Check daily free-tier message limit
+    const today = todayString();
+    const usedToday = getUsageToday(therapistMsgUsage);
+    if (!isPremium && usedToday >= DAILY_MSG_LIMIT) {
+      setShowUpgradePrompt(true);
+      return;
+    }
+
     const userMsg: Message = { id: Date.now().toString(), role: 'user', content: trimmed, fromVoice };
     const nextMessages = [...messages, userMsg];
     setMessages(nextMessages);
@@ -149,6 +164,7 @@ export default function TherapistChatScreen() {
       const assistantMsg: Message = { id: (Date.now() + 1).toString(), role: 'assistant', content: reply };
       setMessages(prev => [...prev, assistantMsg]);
       persistMessage('assistant', reply);
+      setTherapistMsgUsage({ count: getUsageToday(therapistMsgUsage) + 1, date: todayString() });
       if (ttsEnabled && (mode === 'voice' || fromVoice)) speech.speak(reply);
     } catch (err: any) {
       const raw = err?.message ?? 'Unknown error';
@@ -253,6 +269,27 @@ export default function TherapistChatScreen() {
           ) : null
         }
       />
+
+      {/* Daily limit upgrade prompt */}
+      {showUpgradePrompt && (
+        <Animated.View entering={FadeIn} style={[styles.errorRow, {
+          backgroundColor: `${c.primary}12`,
+          borderColor: `${c.primary}30`,
+        }]}>
+          <Text style={[styles.errorText, { color: c.primary, flex: 1 }]}>
+            {`You've reached today's ${DAILY_MSG_LIMIT} free messages. Upgrade for unlimited AI support.`}
+          </Text>
+          <TouchableOpacity
+            onPress={() => { setShowUpgradePrompt(false); router.push('/upgrade' as any); }}
+            style={{
+              paddingHorizontal: 10, paddingVertical: 5,
+              backgroundColor: c.primary, borderRadius: 8, marginLeft: 8,
+            }}
+          >
+            <Text style={{ color: '#fff', fontSize: 11, fontWeight: '700' }}>Upgrade</Text>
+          </TouchableOpacity>
+        </Animated.View>
+      )}
 
       {/* Error */}
       {error && (
