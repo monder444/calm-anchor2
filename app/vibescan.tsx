@@ -13,15 +13,23 @@ import type { StressClassification } from '../lib/stress-engine';
 import { useColors } from '../hooks/use-colors';
 import type { ColorScheme } from '../theme/colors';
 import VibeScanCamera from '../components/VibeScanCamera';
+import {
+  DAILY_SCAN_LIMIT, getUsageToday, todayString,
+} from '../lib/subscription';
+import PaywallModal from '../components/PaywallModal';
 
 type Phase = 'idle' | 'scanning' | 'done';
 
 export default function VibeScanScreen() {
   const router = useRouter();
-  const { setCurrentState, vibeScanEnabled } = useAppState();
+  const { setCurrentState, vibeScanEnabled, plan, vibeScanUsage, setVibeScanUsage } = useAppState();
+  const isPremium = plan === 'premium';
+  const scansToday = getUsageToday(vibeScanUsage);
+  const scanLimitReached = !isPremium && scansToday >= DAILY_SCAN_LIMIT;
   const [phase, setPhase] = useState<Phase>('idle');
   const [result, setResult] = useState<StressClassification | null>(null);
   const [cameraError, setCameraError] = useState<string | null>(null);
+  const [paywallVisible, setPaywallVisible] = useState(false);
   const c = useColors();
   const styles = useMemo(() => makeStyles(c), [c]);
 
@@ -45,6 +53,7 @@ export default function VibeScanScreen() {
     setCurrentState(classification);
     setResult(classification);
     setPhase('done');
+    setVibeScanUsage({ count: getUsageToday(vibeScanUsage) + 1, date: todayString() });
   };
 
   const stateColor = result ? (STATE_COLORS[result.state] ?? c.primary) : c.primary;
@@ -122,9 +131,23 @@ export default function VibeScanScreen() {
                 <Text style={styles.errorText}>{cameraError}</Text>
               </View>
             )}
-            <TouchableOpacity onPress={() => setPhase('scanning')} style={styles.primaryBtn}>
+            <TouchableOpacity
+              onPress={() => {
+                if (scanLimitReached) {
+                  setPaywallVisible(true);
+                  return;
+                }
+                setPhase('scanning');
+              }}
+              style={styles.primaryBtn}
+            >
               <Text style={styles.primaryBtnText}>Start Scan</Text>
             </TouchableOpacity>
+            {!isPremium && (
+              <Text style={{ fontSize: 11, color: c.mutedForeground, textAlign: 'center', marginTop: 8 }}>
+                {`${Math.max(0, DAILY_SCAN_LIMIT - scansToday)} of ${DAILY_SCAN_LIMIT} free scans remaining today`}
+              </Text>
+            )}
           </Animated.View>
         )}
 
@@ -178,6 +201,12 @@ export default function VibeScanScreen() {
         )}
       </View>
       )}
+
+      <PaywallModal
+        visible={paywallVisible}
+        onClose={() => setPaywallVisible(false)}
+        reason="vibescan"
+      />
     </View>
   );
 }
