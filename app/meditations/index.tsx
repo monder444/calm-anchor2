@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet, Linking } from 'react-native';
 import { useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { FadeInDown, SlideInDown, SlideOutDown } from 'react-native-reanimated';
 import { Audio } from 'expo-av';
 import {
@@ -119,7 +120,8 @@ export default function MeditationsScreen() {
   const soundRef = useRef<Audio.Sound | null>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const c = useColors();
-  const styles = useMemo(() => makeStyles(c), [c]);
+  const insets = useSafeAreaInsets();
+  const styles = useMemo(() => makeStyles(c, insets.bottom), [c, insets.bottom]);
 
   const [activeId, setActiveId] = useState<string | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -157,7 +159,11 @@ export default function MeditationsScreen() {
   }, []);
 
   useEffect(() => {
-    Audio.setAudioModeAsync({ playsInSilentModeIOS: true });
+    Audio.setAudioModeAsync({
+      playsInSilentModeIOS: true,
+      staysActiveInBackground: true,
+      shouldDuckAndroid: false,
+    });
     return () => {
       clearTimer();
       soundRef.current?.unloadAsync();
@@ -380,7 +386,7 @@ export default function MeditationsScreen() {
   );
 }
 
-function makeStyles(c: ColorScheme) {
+function makeStyles(c: ColorScheme, bottomInset: number = 0) {
   return StyleSheet.create({
     container: { flex: 1, backgroundColor: c.background },
 
@@ -446,7 +452,7 @@ function makeStyles(c: ColorScheme) {
     player: {
       position: 'absolute', bottom: 0, left: 0, right: 0,
       flexDirection: 'row', alignItems: 'center', gap: 12,
-      margin: 12, padding: 14,
+      marginHorizontal: 12, marginTop: 12, marginBottom: 12 + bottomInset, padding: 14,
       backgroundColor: c.card,
       borderRadius: 22,
       borderWidth: 1, borderColor: c.border,
