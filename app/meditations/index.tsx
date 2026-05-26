@@ -6,12 +6,15 @@ import Animated, { FadeInDown, SlideInDown, SlideOutDown } from 'react-native-re
 import { Audio } from 'expo-av';
 import {
   ArrowLeft, Play, Pause, SkipBack, SkipForward, Volume2, VolumeX,
-  Wind, Brain, Waves, Heart, Moon, ExternalLink, Wifi, WifiOff, X,
+  Wind, Brain, Waves, Heart, Moon, ExternalLink, Wifi, WifiOff, X, Lock,
 } from 'lucide-react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { AmbientOrbs } from '../../components/ui/AmbientOrbs';
 import { useColors } from '../../hooks/use-colors';
 import type { ColorScheme } from '../../theme/colors';
+import { useAppState } from '../../lib/app-state';
+import { isMeditationFree } from '../../lib/subscription';
+import PaywallModal from '../../components/PaywallModal';
 
 interface MeditationItem {
   id: string;
@@ -149,6 +152,10 @@ export default function MeditationsScreen() {
   const [totalDuration, setTotalDuration] = useState(0);
   const [muted, setMuted] = useState(false);
   const [offlineError, setOfflineError] = useState(false);
+  const { plan } = useAppState();
+  const isPremium = plan === 'premium';
+  const [paywallVisible, setPaywallVisible] = useState(false);
+  const [paywallTitle, setPaywallTitle] = useState<string | undefined>();
 
   const activeMeditation = MEDITATIONS.find(m => m.id === activeId);
 
@@ -190,6 +197,12 @@ export default function MeditationsScreen() {
 
   const playMeditation = async (item: MeditationItem) => {
     setOfflineError(false);
+
+    if (!isPremium && !isMeditationFree(item.id)) {
+      setPaywallTitle(item.title);
+      setPaywallVisible(true);
+      return;
+    }
 
     if (activeId === item.id && soundRef.current) {
       if (isPlaying) {
@@ -354,7 +367,16 @@ export default function MeditationsScreen() {
                     </View>
                   )}
                 </View>
-                {isActive && isPlaying
+                {!isPremium && !isMeditationFree(m.id) ? (
+                  <View style={{
+                    flexDirection: 'row', alignItems: 'center', gap: 3,
+                    backgroundColor: `${c.primary}22`,
+                    paddingHorizontal: 7, paddingVertical: 4, borderRadius: 8,
+                  }}>
+                    <Lock size={11} color={c.primary} />
+                    <Text style={{ fontSize: 10, color: c.primary, fontWeight: '700' }}>Premium</Text>
+                  </View>
+                ) : isActive && isPlaying
                   ? <Pause size={18} color={c.primary} />
                   : <Play size={18} color={c.primary} />}
               </TouchableOpacity>
@@ -434,6 +456,12 @@ export default function MeditationsScreen() {
           </View>
         </Animated.View>
       )}
+      <PaywallModal
+        visible={paywallVisible}
+        onClose={() => setPaywallVisible(false)}
+        reason="meditation"
+        contentTitle={paywallTitle}
+      />
     </View>
   );
 }
