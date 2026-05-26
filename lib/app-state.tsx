@@ -30,6 +30,9 @@ export interface AppState {
   goals: string[];
   appStyle: 'gentle' | 'full';
   notificationPreset: 'daily' | 'supportive' | 'none';
+  plan: 'free' | 'premium';
+  vibeScanUsage: { count: number; date: string };
+  therapistMsgUsage: { count: number; date: string };
   currentState: StressClassification | null;   // not persisted
   sessionUnlocked: boolean;                     // not persisted
   wearableMetrics: WearableMetrics | null;      // not persisted — loaded from cache
@@ -59,6 +62,9 @@ interface AppStateContextValue extends AppState {
   setGoals: (v: string[]) => void;
   setAppStyle: (v: 'gentle' | 'full') => void;
   setNotificationPreset: (v: 'daily' | 'supportive' | 'none') => void;
+  setPlan: (v: 'free' | 'premium') => void;
+  setVibeScanUsage: (v: { count: number; date: string }) => void;
+  setTherapistMsgUsage: (v: { count: number; date: string }) => void;
   setCurrentState: (v: StressClassification | null) => void;
   setSessionUnlocked: (v: boolean) => void;
   setWearableMetrics: (v: WearableMetrics | null) => void;
@@ -88,6 +94,9 @@ const defaultState: AppState = {
   goals: [],
   appStyle: 'gentle',
   notificationPreset: 'daily',
+  plan: 'free',
+  vibeScanUsage: { count: 0, date: '' },
+  therapistMsgUsage: { count: 0, date: '' },
   currentState: null,
   sessionUnlocked: false,
   wearableMetrics: null,
@@ -155,6 +164,9 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       setGoals: () => {},
       setAppStyle: () => {},
       setNotificationPreset: () => {},
+      setPlan: () => {},
+      setVibeScanUsage: () => {},
+      setTherapistMsgUsage: () => {},
       setCurrentState: () => {},
       setSessionUnlocked: () => {},
       setWearableMetrics: () => {},
@@ -190,6 +202,9 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     setGoals: (v) => persist({ goals: v }),
     setAppStyle: (v) => persist({ appStyle: v }),
     setNotificationPreset: (v) => persist({ notificationPreset: v }),
+    setPlan: (v) => persist({ plan: v }),
+    setVibeScanUsage: (v) => persist({ vibeScanUsage: v }),
+    setTherapistMsgUsage: (v) => persist({ therapistMsgUsage: v }),
     setCurrentState: (v) => setState((prev) => ({ ...prev, currentState: v })),
     setSessionUnlocked: (v) => setState((prev) => ({ ...prev, sessionUnlocked: v })),
     setWearableMetrics: (v) => setState((prev) => ({ ...prev, wearableMetrics: v })),
