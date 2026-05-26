@@ -6,7 +6,7 @@ import Animated, { FadeInDown, SlideInDown, SlideOutDown } from 'react-native-re
 import { Audio } from 'expo-av';
 import {
   ArrowLeft, Play, Pause, SkipBack, SkipForward, Volume2, VolumeX,
-  Wind, Brain, Waves, Heart, Moon, ExternalLink, WifiOff,
+  Wind, Brain, Waves, Heart, Moon, ExternalLink, WifiOff, X,
 } from 'lucide-react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { AmbientOrbs } from '../../components/ui/AmbientOrbs';
@@ -248,6 +248,18 @@ export default function MeditationsScreen() {
     await soundRef.current?.setVolumeAsync(next ? 0 : 1);
   };
 
+  const dismissPlayer = async () => {
+    clearTimer();
+    await soundRef.current?.stopAsync();
+    await soundRef.current?.unloadAsync();
+    soundRef.current = null;
+    setActiveId(null);
+    setIsPlaying(false);
+    setProgress(0);
+    setCurrentTime(0);
+    setTotalDuration(0);
+  };
+
   return (
     <View style={styles.container}>
       <AmbientOrbs />
@@ -353,6 +365,9 @@ export default function MeditationsScreen() {
       {/* Mini player */}
       {activeMeditation && (
         <Animated.View entering={SlideInDown.duration(400)} exiting={SlideOutDown.duration(300)} style={styles.player}>
+          <TouchableOpacity onPress={dismissPlayer} style={styles.playerCloseBtn} hitSlop={8}>
+            <X size={12} color={c.mutedForeground} />
+          </TouchableOpacity>
           <TouchableOpacity onPress={toggleMute} style={styles.playerMuteBtn}>
             {muted ? <VolumeX size={20} color={c.primary} /> : <Volume2 size={20} color={c.primary} />}
           </TouchableOpacity>
@@ -458,6 +473,14 @@ function makeStyles(c: ColorScheme, bottomInset: number = 0) {
       borderWidth: 1, borderColor: c.border,
       shadowColor: '#000', shadowOffset: { width: 0, height: -2 }, shadowRadius: 20, shadowOpacity: 0.4,
       elevation: 12,
+    },
+    playerCloseBtn: {
+      position: 'absolute', top: -8, right: -8,
+      width: 22, height: 22, borderRadius: 11,
+      backgroundColor: c.muted,
+      borderWidth: 1, borderColor: c.border,
+      alignItems: 'center', justifyContent: 'center',
+      zIndex: 1,
     },
     playerMuteBtn: {
       width: 40, height: 40, borderRadius: 12,
