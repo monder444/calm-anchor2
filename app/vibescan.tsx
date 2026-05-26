@@ -18,7 +18,7 @@ type Phase = 'idle' | 'scanning' | 'done';
 
 export default function VibeScanScreen() {
   const router = useRouter();
-  const { setCurrentState } = useAppState();
+  const { setCurrentState, vibeScanEnabled } = useAppState();
   const [phase, setPhase] = useState<Phase>('idle');
   const [result, setResult] = useState<StressClassification | null>(null);
   const [cameraError, setCameraError] = useState<string | null>(null);
@@ -70,7 +70,29 @@ export default function VibeScanScreen() {
         <Text style={styles.headerTitle}>VibeScan AI</Text>
       </View>
 
-      {phase === 'scanning' ? (
+      {!vibeScanEnabled ? (
+        <View style={styles.content}>
+          <Animated.View entering={FadeIn.duration(400)} style={styles.idleWrap}>
+            <View style={styles.idleCircleWrap}>
+              <Animated.View style={[styles.idleRing, { opacity: 0.3 }, ringStyle]} />
+              <View style={styles.idleRing2} />
+              <View style={[styles.idleCircle, { opacity: 0.45 }]}>
+                <Camera size={40} color={c.mutedForeground} />
+              </View>
+            </View>
+            <Text style={styles.idleTitle}>VibeScan is Off</Text>
+            <Text style={styles.idleSubtitle}>
+              Camera analysis is turned off. You can switch it back on in Settings under Sensors & AI whenever you're ready — no pressure.
+            </Text>
+            <TouchableOpacity
+              onPress={() => router.push('/(tabs)/settings' as any)}
+              style={styles.primaryBtn}
+            >
+              <Text style={styles.primaryBtnText}>Open Settings</Text>
+            </TouchableOpacity>
+          </Animated.View>
+        </View>
+      ) : phase === 'scanning' ? (
         <View style={styles.cameraContainer}>
           <VibeScanCamera
             onDone={handleScanDone}
@@ -93,7 +115,7 @@ export default function VibeScanScreen() {
             </View>
             <Text style={styles.idleTitle}>Ready to Scan</Text>
             <Text style={styles.idleSubtitle}>
-              Position your face within the frame. AI will analyze your facial expression and emotional state.
+              The camera reads your facial expression in real time to estimate your emotional state. No images are stored or used for identification. You can turn VibeScan off at any time in Settings.
             </Text>
             {cameraError && (
               <View style={styles.errorRow}>

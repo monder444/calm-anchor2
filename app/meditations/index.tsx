@@ -6,7 +6,7 @@ import Animated, { FadeInDown, SlideInDown, SlideOutDown } from 'react-native-re
 import { Audio } from 'expo-av';
 import {
   ArrowLeft, Play, Pause, SkipBack, SkipForward, Volume2, VolumeX,
-  Wind, Brain, Waves, Heart, Moon, ExternalLink, WifiOff, X,
+  Wind, Brain, Waves, Heart, Moon, ExternalLink, Wifi, WifiOff, X,
 } from 'lucide-react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { AmbientOrbs } from '../../components/ui/AmbientOrbs';
@@ -22,6 +22,8 @@ interface MeditationItem {
   iconColor: string;
   iconBg: string;
   audioUrl: string;
+  tone: 'Very calming' | 'Neutral' | 'Emotion-focused';
+  online: true;
 }
 
 // Guided meditations provided by UCLA Mindful (uclahealth.org/uclamindful)
@@ -36,6 +38,8 @@ const MEDITATIONS: MeditationItem[] = [
     iconColor: '#8b5cf6',
     iconBg: 'rgba(139,92,246,0.12)',
     audioUrl: 'https://d1cy5zxxhbcbkk.cloudfront.net/guided-meditations/01_Breathing_Meditation.mp3',
+    tone: 'Very calming',
+    online: true,
   },
   {
     id: 'body-scan-short',
@@ -46,6 +50,8 @@ const MEDITATIONS: MeditationItem[] = [
     iconColor: '#9d4edd',
     iconBg: 'rgba(157,78,221,0.12)',
     audioUrl: 'https://d1cy5zxxhbcbkk.cloudfront.net/guided-meditations/Body-Scan-Meditation.mp3',
+    tone: 'Very calming',
+    online: true,
   },
   {
     id: 'body-sound',
@@ -56,6 +62,8 @@ const MEDITATIONS: MeditationItem[] = [
     iconColor: '#4361ee',
     iconBg: 'rgba(67,97,238,0.12)',
     audioUrl: 'https://d1cy5zxxhbcbkk.cloudfront.net/guided-meditations/Body-Sound-Meditation.mp3',
+    tone: 'Neutral',
+    online: true,
   },
   {
     id: 'difficulties',
@@ -66,6 +74,8 @@ const MEDITATIONS: MeditationItem[] = [
     iconColor: '#9d4edd',
     iconBg: 'rgba(157,78,221,0.12)',
     audioUrl: 'https://d1cy5zxxhbcbkk.cloudfront.net/guided-meditations/04_Meditation_for_Working_with_Difficulties.mp3',
+    tone: 'Emotion-focused',
+    online: true,
   },
   {
     id: 'loving-kindness',
@@ -76,6 +86,8 @@ const MEDITATIONS: MeditationItem[] = [
     iconColor: '#8b5cf6',
     iconBg: 'rgba(139,92,246,0.12)',
     audioUrl: 'https://d1cy5zxxhbcbkk.cloudfront.net/guided-meditations/05_Loving_Kindness_Meditation.mp3',
+    tone: 'Emotion-focused',
+    online: true,
   },
   {
     id: 'breath-sound-body',
@@ -86,6 +98,8 @@ const MEDITATIONS: MeditationItem[] = [
     iconColor: '#4361ee',
     iconBg: 'rgba(67,97,238,0.12)',
     audioUrl: 'https://d1cy5zxxhbcbkk.cloudfront.net/guided-meditations/02_Breath_Sound_Body_Meditation.mp3',
+    tone: 'Neutral',
+    online: true,
   },
   {
     id: 'body-scan-sleep',
@@ -96,6 +110,8 @@ const MEDITATIONS: MeditationItem[] = [
     iconColor: '#9d4edd',
     iconBg: 'rgba(157,78,221,0.12)',
     audioUrl: 'https://d1cy5zxxhbcbkk.cloudfront.net/guided-meditations/Body-Scan-for-Sleep.mp3',
+    tone: 'Very calming',
+    online: true,
   },
   {
     id: 'complete',
@@ -106,6 +122,8 @@ const MEDITATIONS: MeditationItem[] = [
     iconColor: '#4361ee',
     iconBg: 'rgba(67,97,238,0.12)',
     audioUrl: 'https://d1cy5zxxhbcbkk.cloudfront.net/guided-meditations/03_Complete_Meditation_Instructions.mp3',
+    tone: 'Neutral',
+    online: true,
   },
 ];
 
@@ -311,6 +329,25 @@ export default function MeditationsScreen() {
                   <Text style={styles.medSub}>
                     {isLoading ? 'Loading…' : `${m.subtitle} · ${m.duration}`}
                   </Text>
+                  {!isLoading && (
+                    <View style={{ flexDirection: 'row', gap: 5, marginTop: 4, flexWrap: 'wrap' }}>
+                      <View style={styles.onlineBadge}>
+                        <Wifi size={9} color={c.mutedForeground} />
+                        <Text style={styles.badgeText}>Streams online</Text>
+                      </View>
+                      <View style={[styles.toneBadge, {
+                        backgroundColor: m.tone === 'Very calming' ? 'rgba(45,212,191,0.12)'
+                          : m.tone === 'Emotion-focused' ? 'rgba(245,158,11,0.12)'
+                          : 'rgba(255,255,255,0.06)',
+                      }]}>
+                        <Text style={[styles.badgeText, {
+                          color: m.tone === 'Very calming' ? '#2dd4bf'
+                            : m.tone === 'Emotion-focused' ? '#f59e0b'
+                            : c.mutedForeground,
+                        }]}>{m.tone}</Text>
+                      </View>
+                    </View>
+                  )}
                   {isActive && (
                     <View style={styles.medProgressTrack}>
                       <View style={[styles.medProgressFill, { width: `${progress}%` }]} />
@@ -446,6 +483,14 @@ function makeStyles(c: ColorScheme, bottomInset: number = 0) {
     },
     medTitle: { fontSize: 14, fontWeight: '600', color: c.foreground },
     medSub: { fontSize: 12, color: c.mutedForeground, marginTop: 2 },
+    onlineBadge: {
+      flexDirection: 'row' as const, alignItems: 'center' as const, gap: 3,
+      paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6,
+      backgroundColor: 'rgba(255,255,255,0.06)',
+      borderWidth: 1, borderColor: c.border,
+    },
+    toneBadge: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6 },
+    badgeText: { fontSize: 9, fontWeight: '600' as const, color: c.mutedForeground },
     medProgressTrack: {
       height: 3, backgroundColor: c.muted,
       borderRadius: 2, overflow: 'hidden', marginTop: 6,

@@ -53,7 +53,50 @@ interface Exercise {
 
 const SCREEN_W = Dimensions.get('window').width;
 const TRACK_W = SCREEN_W - 48;
-const CATEGORIES = ['All', 'Breathing', 'Muscle', 'Movement', 'Body'];
+const CATEGORIES = [
+  { key: 'All',       label: 'All' },
+  { key: 'Breathing', label: 'Calm breathing' },
+  { key: 'Muscle',    label: 'Release tension' },
+  { key: 'Movement',  label: 'Gentle movement' },
+  { key: 'Body',      label: 'Grounding' },
+];
+
+const MOOD_SHORTCUTS = [
+  { id: 'panic',   label: 'In a panic',      color: '#f59e0b' },
+  { id: 'anxious', label: 'Feeling anxious', color: '#2dd4bf' },
+  { id: 'low',     label: 'Feeling low',     color: '#8b5cf6' },
+  { id: 'sleep',   label: 'Sleep & unwind',  color: '#4361ee' },
+];
+
+type MoodEntry =
+  | { kind: 'exercise'; id: string }
+  | { kind: 'route'; label: string; desc: string; icon: LucideIcon; accentColor: string; glowColor: string; route: string };
+
+const STATE_TOOLS: Record<string, MoodEntry[]> = {
+  panic: [
+    { kind: 'route', label: 'Panic Shield', desc: 'Immediate grounding — works in seconds', icon: Shield, accentColor: '#f59e0b', glowColor: 'rgba(245,158,11,0.18)', route: '/shield' },
+    { kind: 'exercise', id: 'physiological_sigh' },
+    { kind: 'exercise', id: 'cold_splash' },
+    { kind: 'exercise', id: 'eft_tapping' },
+  ],
+  anxious: [
+    { kind: 'exercise', id: 'physiological_sigh' },
+    { kind: 'exercise', id: 'pmr_quick' },
+    { kind: 'exercise', id: 'box_breathing' },
+    { kind: 'route', label: 'VibeScan', desc: 'AI stress check using your camera', icon: Scan, accentColor: '#8b5cf6', glowColor: 'rgba(139,92,246,0.18)', route: '/vibescan' },
+  ],
+  low: [
+    { kind: 'exercise', id: 'shake_out' },
+    { kind: 'exercise', id: 'pmr_full' },
+    { kind: 'route', label: 'Loving Kindness (Meditation)', desc: 'Guided practice — cultivate warmth and compassion', icon: Brain, accentColor: '#9d4edd', glowColor: 'rgba(157,78,221,0.18)', route: '/meditations' },
+    { kind: 'exercise', id: 'breathing_478' },
+  ],
+  sleep: [
+    { kind: 'exercise', id: 'breathing_478' },
+    { kind: 'route', label: 'Body Scan for Sleep (Meditation)', desc: 'Guided practice — wind down for deep rest', icon: Brain, accentColor: '#9d4edd', glowColor: 'rgba(157,78,221,0.18)', route: '/meditations' },
+    { kind: 'exercise', id: 'pmr_full' },
+  ],
+};
 
 function boxRound(): ExerciseStep[] {
   return [
@@ -829,6 +872,53 @@ function ToolCard({
   );
 }
 
+// ─── ForYouCard ───────────────────────────────────────────────────────────────
+
+function ForYouCard({ item, onPressExercise }: {
+  item: MoodEntry;
+  onPressExercise: (ex: Exercise) => void;
+}) {
+  const c = useColors();
+  const router = useRouter();
+
+  if (item.kind === 'exercise') {
+    const ex = EXERCISES.find(e => e.id === item.id);
+    if (!ex) return null;
+    return <ExerciseCard exercise={ex} onPress={() => onPressExercise(ex)} />;
+  }
+
+  const { label, desc, icon: Icon, accentColor, glowColor } = item;
+  return (
+    <TouchableOpacity
+      onPress={() => router.push(item.route as any)}
+      activeOpacity={0.82}
+      style={{ borderRadius: 24, backgroundColor: c.muted, borderWidth: 1, borderColor: c.border, overflow: 'hidden' }}
+    >
+      <LinearGradient
+        colors={['transparent', glowColor]}
+        start={{ x: 0.5, y: 0 }} end={{ x: 0.5, y: 1 }}
+        style={StyleSheet.absoluteFill}
+      />
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, padding: 16 }}>
+        <View style={{
+          width: 48, height: 48, borderRadius: 14,
+          backgroundColor: `${accentColor}26`,
+          alignItems: 'center', justifyContent: 'center',
+        }}>
+          <Icon size={20} color={accentColor} />
+        </View>
+        <View style={{ flex: 1, gap: 3 }}>
+          <Text style={{ fontSize: 14, fontWeight: '600', color: c.foreground, fontFamily: 'PlusJakartaSans_600SemiBold' }}>
+            {label}
+          </Text>
+          <Text style={{ fontSize: 12, color: c.mutedForeground }} numberOfLines={1}>{desc}</Text>
+        </View>
+        <ChevronRight size={14} color={c.mutedForeground} />
+      </View>
+    </TouchableOpacity>
+  );
+}
+
 // ─── Main Screen ──────────────────────────────────────────────────────────────
 
 export default function ToolsScreen() {
@@ -838,13 +928,15 @@ export default function ToolsScreen() {
   const { currentState } = useAppState();
   const [selectedExercise, setSelectedExercise] = useState<Exercise | null>(null);
   const [activeCategory, setActiveCategory] = useState('All');
+  const [selectedMood, setSelectedMood] = useState<string | null>(null);
 
   const isHighAlert = currentState?.state === 'panic' || currentState?.state === 'anxiety';
   const sigh = EXERCISES.find(e => e.id === 'physiological_sigh')!;
 
+  const catKey = activeCategory.toLowerCase();
   const filtered = EXERCISES.filter(e =>
     activeCategory === 'All' ||
-    e.category === activeCategory.toLowerCase() ||
+    e.category === catKey ||
     (activeCategory === 'Body' && e.category === 'tapping'),
   );
 
@@ -923,6 +1015,46 @@ export default function ToolsScreen() {
           />
         </Animated.View>
 
+        {/* Mood shortcuts */}
+        <Animated.View entering={FadeInDown.delay(100).duration(400)}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingVertical: 2 }}>
+            {MOOD_SHORTCUTS.map(m => {
+              const active = selectedMood === m.id;
+              return (
+                <TouchableOpacity
+                  key={m.id}
+                  onPress={() => setSelectedMood(active ? null : m.id)}
+                  activeOpacity={0.75}
+                  style={[styles.moodChip, active && { backgroundColor: `${m.color}22`, borderColor: `${m.color}55` }]}
+                >
+                  <Text style={[styles.moodChipText, active && { color: m.color }]}>{m.label}</Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+        </Animated.View>
+
+        {/* For you right now */}
+        {selectedMood && STATE_TOOLS[selectedMood] && (
+          <Animated.View entering={FadeInDown.duration(300)} style={{ gap: 10 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+              <Text style={styles.sectionLabel}>For you right now</Text>
+              <TouchableOpacity
+                onPress={() => setSelectedMood(null)}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              >
+                <X size={14} color={c.mutedForeground} />
+              </TouchableOpacity>
+            </View>
+            {STATE_TOOLS[selectedMood].map((item, i) => (
+              <Animated.View key={i} entering={FadeInDown.delay(i * 50).duration(300)}>
+                <ForYouCard item={item} onPressExercise={setSelectedExercise} />
+              </Animated.View>
+            ))}
+            <View style={styles.divider} />
+          </Animated.View>
+        )}
+
         {/* Exercises section */}
         <Animated.View entering={FadeInDown.delay(120).duration(400)}>
           <Text style={styles.sectionLabel}>Exercises</Text>
@@ -949,15 +1081,15 @@ export default function ToolsScreen() {
         <Animated.View entering={FadeInDown.delay(160).duration(400)}>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingVertical: 4 }}>
             {CATEGORIES.map(cat => {
-              const active = cat === activeCategory;
+              const active = cat.key === activeCategory;
               return (
                 <TouchableOpacity
-                  key={cat}
-                  onPress={() => setActiveCategory(cat)}
+                  key={cat.key}
+                  onPress={() => setActiveCategory(cat.key)}
                   activeOpacity={0.75}
                   style={[styles.chip, active && styles.chipActive]}
                 >
-                  <Text style={[styles.chipText, active && styles.chipTextActive]}>{cat}</Text>
+                  <Text style={[styles.chipText, active && styles.chipTextActive]}>{cat.label}</Text>
                 </TouchableOpacity>
               );
             })}
@@ -1041,6 +1173,13 @@ function makeStyles(c: ColorScheme) {
     chipActive: { backgroundColor: c.primary, borderColor: c.primary },
     chipText: { fontSize: 13, fontWeight: '600', color: c.mutedForeground },
     chipTextActive: { color: '#fff' },
+
+    moodChip: {
+      paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20,
+      backgroundColor: c.muted, borderWidth: 1, borderColor: c.border,
+    },
+    moodChipText: { fontSize: 13, fontWeight: '600', color: c.mutedForeground },
+    divider: { height: 1, backgroundColor: c.border, marginTop: 4 },
 
     // Player
     playerRoot: { flex: 1, backgroundColor: c.background },

@@ -25,6 +25,11 @@ export interface AppState {
   pinEnabled: boolean;
   biometricEnabled: boolean;
   analyticsEnabled: boolean;
+  vibeScanEnabled: boolean;
+  wearableStressEnabled: boolean;
+  goals: string[];
+  appStyle: 'gentle' | 'full';
+  notificationPreset: 'daily' | 'supportive' | 'none';
   currentState: StressClassification | null;   // not persisted
   sessionUnlocked: boolean;                     // not persisted
   wearableMetrics: WearableMetrics | null;      // not persisted — loaded from cache
@@ -49,6 +54,11 @@ interface AppStateContextValue extends AppState {
   setPinEnabled: (v: boolean) => void;
   setBiometricEnabled: (v: boolean) => void;
   setAnalyticsEnabled: (v: boolean) => void;
+  setVibeScanEnabled: (v: boolean) => void;
+  setWearableStressEnabled: (v: boolean) => void;
+  setGoals: (v: string[]) => void;
+  setAppStyle: (v: 'gentle' | 'full') => void;
+  setNotificationPreset: (v: 'daily' | 'supportive' | 'none') => void;
   setCurrentState: (v: StressClassification | null) => void;
   setSessionUnlocked: (v: boolean) => void;
   setWearableMetrics: (v: WearableMetrics | null) => void;
@@ -73,6 +83,11 @@ const defaultState: AppState = {
   pinEnabled: false,
   biometricEnabled: false,
   analyticsEnabled: true,
+  vibeScanEnabled: true,
+  wearableStressEnabled: true,
+  goals: [],
+  appStyle: 'gentle',
+  notificationPreset: 'daily',
   currentState: null,
   sessionUnlocked: false,
   wearableMetrics: null,
@@ -135,6 +150,11 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       setPinEnabled: () => {},
       setBiometricEnabled: () => {},
       setAnalyticsEnabled: () => {},
+      setVibeScanEnabled: () => {},
+      setWearableStressEnabled: () => {},
+      setGoals: () => {},
+      setAppStyle: () => {},
+      setNotificationPreset: () => {},
       setCurrentState: () => {},
       setSessionUnlocked: () => {},
       setWearableMetrics: () => {},
@@ -165,6 +185,11 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     setPinEnabled: (v) => persist({ pinEnabled: v }),
     setBiometricEnabled: (v) => persist({ biometricEnabled: v }),
     setAnalyticsEnabled: (v) => persist({ analyticsEnabled: v }),
+    setVibeScanEnabled: (v) => persist({ vibeScanEnabled: v }),
+    setWearableStressEnabled: (v) => persist({ wearableStressEnabled: v }),
+    setGoals: (v) => persist({ goals: v }),
+    setAppStyle: (v) => persist({ appStyle: v }),
+    setNotificationPreset: (v) => persist({ notificationPreset: v }),
     setCurrentState: (v) => setState((prev) => ({ ...prev, currentState: v })),
     setSessionUnlocked: (v) => setState((prev) => ({ ...prev, sessionUnlocked: v })),
     setWearableMetrics: (v) => setState((prev) => ({ ...prev, wearableMetrics: v })),

@@ -7,6 +7,7 @@ export interface TherapistPersona {
   avatarSource: ReturnType<typeof require>; // local image require
   specialties: string[];
   systemPromptHint: string;
+  recommendedFor: string[]; // lowercase keywords matched against user's concern
 }
 
 export const THERAPISTS: TherapistPersona[] = [
@@ -21,6 +22,7 @@ export const THERAPISTS: TherapistPersona[] = [
     specialties: ['Anxiety', 'Negative Thoughts', 'Cognitive Restructuring'],
     systemPromptHint:
       'You embody CBT principles — gently help users identify cognitive distortions and reframe thoughts.',
+    recommendedFor: ['anxiet', 'anxious', 'worr', 'panic', 'overthink', 'thought', 'negative', 'fear'],
   },
   {
     id: 'maya',
@@ -33,6 +35,7 @@ export const THERAPISTS: TherapistPersona[] = [
     specialties: ['Processing Emotions', 'Self-Understanding', 'Validation'],
     systemPromptHint:
       'You use reflective listening. Mirror the user\'s language and validate feelings before offering perspective.',
+    recommendedFor: ['emotion', 'feeling', 'relationship', 'trauma', 'grief', 'lonel', 'sad', 'hurt', 'loss'],
   },
   {
     id: 'noah',
@@ -45,6 +48,7 @@ export const THERAPISTS: TherapistPersona[] = [
     specialties: ['Work Stress', 'Burnout', 'Practical Strategies'],
     systemPromptHint:
       'You are a practical stress coach. Offer concrete, actionable micro-strategies for managing acute stress.',
+    recommendedFor: ['stress', 'burnout', 'work', 'overwhelm', 'pressure', 'exhaust', 'busy', 'tired', 'overload'],
   },
   {
     id: 'luna',
@@ -57,6 +61,7 @@ export const THERAPISTS: TherapistPersona[] = [
     specialties: ['Mindfulness', 'Present Moment', 'Body Awareness'],
     systemPromptHint:
       'You are a mindfulness guide. Invite the user to ground in the present moment using breath and senses.',
+    recommendedFor: ['sleep', 'mindful', 'calm', 'ground', 'body', 'present', 'breath', 'relax', 'peace'],
   },
   {
     id: 'ethan',
@@ -69,6 +74,7 @@ export const THERAPISTS: TherapistPersona[] = [
     specialties: ['Motivation', 'Goal Setting', 'Self-Esteem'],
     systemPromptHint:
       'You are an energetic motivational coach. Celebrate small wins and keep the user moving forward.',
+    recommendedFor: ['motiv', 'depress', 'low energy', 'purpose', 'goal', 'confidence', 'self-esteem', 'stuck', 'unmotivated'],
   },
 ];
 

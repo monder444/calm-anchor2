@@ -9,7 +9,7 @@ import {
   User, Bell, Shield, Ghost, RotateCcw, LogOut, ChevronRight,
   Sun, Moon, AlertTriangle, Phone, FileText, Lock, Activity,
   CreditCard, Package, Info, X, Fingerprint, Gauge,
-  Database, Download, Trash2, Clock, BookOpen, EyeOff,
+  Database, Download, Trash2, Clock, BookOpen, EyeOff, Camera,
 } from 'lucide-react-native';
 import { useRouter } from 'expo-router';
 import { useAppState } from '../../lib/app-state';
@@ -260,6 +260,8 @@ export default function SettingsScreen() {
     shieldMode, setShieldMode,
     notificationStyle, setNotificationStyle,
     analyticsEnabled, setAnalyticsEnabled,
+    vibeScanEnabled, setVibeScanEnabled,
+    wearableStressEnabled, setWearableStressEnabled,
     pinEnabled, setPinEnabled,
     biometricEnabled, setBiometricEnabled,
     setOnboarded,
@@ -300,8 +302,8 @@ export default function SettingsScreen() {
 
   const handleHealthNotice = () => {
     Alert.alert(
-      'Health Data Notice',
-      'Vesper processes facial expression data, mood check-ins, and wellness scores. This data is sensitive and is stored locally on your device or synced with end-to-end encryption if you enable cloud backup.\n\nWe never sell or share your health data with third parties. You can delete it at any time from Privacy & Data settings.',
+      'How We Handle Your Health Data',
+      'VibeScan: Facial expressions are analyzed on-device in real time. No images are saved or used for identification.\n\nWearable data: Heart rate and HRV readings are cached locally and never shared.\n\nMood check-ins and wellness scores are stored on your device, or encrypted if you enable cloud backup.\n\nWe never sell or share your health data with third parties. You can delete everything at any time from Privacy & Data settings.',
       [{ text: 'Understood' }],
     );
   };
@@ -560,8 +562,44 @@ export default function SettingsScreen() {
           </View>
         </Animated.View>
 
-        {/* ── 5. Legal & About ──────────────────────────────────────────── */}
+        {/* ── 5. Sensors & AI ───────────────────────────────────────────── */}
         <Animated.View entering={FadeInDown.delay(200).duration(400)}>
+          <SectionHeader
+            label="Sensors & AI"
+            note="Control which sensing features are active. You can change these at any time."
+            styles={styles}
+          />
+          <View style={styles.card}>
+            {/* VibeScan */}
+            <ToggleRow
+              {...rp}
+              icon={<IconBg color={c.primary}><Camera size={18} color={c.primary} /></IconBg>}
+              label="Camera-based VibeScan"
+              sub="Reads your facial expression in real time to estimate emotional state — no images are stored or used for identification"
+              value={vibeScanEnabled}
+              onValueChange={setVibeScanEnabled}
+            />
+
+            <Divider styles={styles} />
+
+            {/* Wearable stress */}
+            <ToggleRow
+              {...rp}
+              icon={<IconBg color={c.teal}><Activity size={18} color={c.teal} /></IconBg>}
+              label="Wearable stress detection"
+              sub="Uses heart rate and HRV from a connected device to blend into your wellness score — data stays on your device"
+              value={wearableStressEnabled}
+              onValueChange={setWearableStressEnabled}
+            />
+          </View>
+
+          <TouchableOpacity onPress={handleHealthNotice} activeOpacity={0.7} style={styles.privacyLink}>
+            <Text style={styles.privacyLinkText}>How we handle your health data →</Text>
+          </TouchableOpacity>
+        </Animated.View>
+
+        {/* ── 6. Legal & About ──────────────────────────────────────────── */}
+        <Animated.View entering={FadeInDown.delay(240).duration(400)}>
           <SectionHeader label="Legal & About" styles={styles} />
           <View style={styles.card}>
             {/* Terms of Service */}
@@ -618,7 +656,7 @@ export default function SettingsScreen() {
         </Animated.View>
 
         {/* Footer */}
-        <Animated.View entering={FadeInDown.delay(240).duration(400)} style={styles.footer}>
+        <Animated.View entering={FadeInDown.delay(280).duration(400)} style={styles.footer}>
           <Text style={styles.footerText}>Vesper · Made with care for your mental wellbeing</Text>
           <Text style={styles.footerSub}>© 2025 Vesper Health. All rights reserved.</Text>
         </Animated.View>
@@ -743,6 +781,10 @@ function makeStyles(c: ColorScheme) {
       paddingHorizontal: 14, paddingVertical: 14,
       marginBottom: 10,
     },
+
+    // Privacy link (Sensors & AI section)
+    privacyLink: { alignSelf: 'flex-start', paddingVertical: 10, paddingLeft: 2 },
+    privacyLinkText: { fontSize: 12, color: c.primary, fontWeight: '500' },
 
     // Footer
     footer: { alignItems: 'center', marginTop: 32, gap: 4 },
