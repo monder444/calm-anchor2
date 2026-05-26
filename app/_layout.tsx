@@ -89,6 +89,7 @@ export default function RootLayout() {
           <Stack.Screen name="therapist" />
           <Stack.Screen name="terms" />
           <Stack.Screen name="privacy" />
+          <Stack.Screen name="status" />
         </Stack>
       </AppStateProvider>
     </AuthProvider>

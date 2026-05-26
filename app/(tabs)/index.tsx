@@ -199,6 +199,7 @@ export default function HomeScreen() {
 
         {/* State card */}
         <Animated.View entering={FadeInDown.delay(60).duration(400)}>
+          <TouchableOpacity onPress={() => router.push('/status' as any)} activeOpacity={0.88}>
           <LinearGradient
             colors={['rgba(139,92,246,0.25)', 'rgba(67,97,238,0.15)', 'rgba(14,14,23,0)']}
             start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
@@ -248,6 +249,7 @@ export default function HomeScreen() {
               )}
             </View>
           </LinearGradient>
+          </TouchableOpacity>
         </Animated.View>
 
         {/* Device Insights */}
