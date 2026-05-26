@@ -2,6 +2,8 @@ import React, { createContext, useContext, useState, useEffect, ReactNode } from
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useColorScheme } from 'nativewind';
 import type { StressClassification } from './stress-engine';
+import type { WearableMetrics, WearableProvider } from './wearable-service';
+import { getConnectedProvider, getCachedMetrics } from './wearable-service';
 
 const STORAGE_KEY = 'calm_anchor_state';
 
@@ -23,8 +25,10 @@ export interface AppState {
   pinEnabled: boolean;
   biometricEnabled: boolean;
   analyticsEnabled: boolean;
-  currentState: StressClassification | null; // not persisted — resets on app open
-  sessionUnlocked: boolean; // not persisted — resets on app open
+  currentState: StressClassification | null;   // not persisted
+  sessionUnlocked: boolean;                     // not persisted
+  wearableMetrics: WearableMetrics | null;      // not persisted — loaded from cache
+  wearableProvider: WearableProvider | null;    // not persisted — loaded from cache
 }
 
 interface AppStateContextValue extends AppState {
@@ -47,6 +51,8 @@ interface AppStateContextValue extends AppState {
   setAnalyticsEnabled: (v: boolean) => void;
   setCurrentState: (v: StressClassification | null) => void;
   setSessionUnlocked: (v: boolean) => void;
+  setWearableMetrics: (v: WearableMetrics | null) => void;
+  setWearableProvider: (v: WearableProvider | null) => void;
 }
 
 const defaultState: AppState = {
@@ -69,6 +75,8 @@ const defaultState: AppState = {
   analyticsEnabled: true,
   currentState: null,
   sessionUnlocked: false,
+  wearableMetrics: null,
+  wearableProvider: null,
 };
 
 const AppStateContext = createContext<AppStateContextValue | null>(null);
@@ -79,7 +87,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const { setColorScheme } = useColorScheme();
 
   useEffect(() => {
-    AsyncStorage.getItem(STORAGE_KEY).then((raw) => {
+    AsyncStorage.getItem(STORAGE_KEY).then(async (raw) => {
       if (raw) {
         try {
           const saved = JSON.parse(raw) as Partial<AppState>;
@@ -89,6 +97,11 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
           // corrupted storage — use defaults
         }
       }
+      // Load cached wearable data (non-persisted in main state)
+      const [provider, metrics] = await Promise.all([getConnectedProvider(), getCachedMetrics()]);
+      if (provider) {
+        setState((prev) => ({ ...prev, wearableProvider: provider, wearableMetrics: metrics }));
+      }
       setLoaded(true);
     });
   }, []);
@@ -96,7 +109,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const persist = (patch: Partial<AppState>) => {
     setState((prev) => {
       const next = { ...prev, ...patch };
-      const { currentState: _cs, sessionUnlocked: _su, ...toSave } = next;
+      const { currentState: _cs, sessionUnlocked: _su, wearableMetrics: _wm, wearableProvider: _wp, ...toSave } = next;
       AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(toSave));
       return next;
     });
@@ -124,6 +137,8 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       setAnalyticsEnabled: () => {},
       setCurrentState: () => {},
       setSessionUnlocked: () => {},
+      setWearableMetrics: () => {},
+      setWearableProvider: () => {},
     };
     return <AppStateContext.Provider value={loadingValue}>{children}</AppStateContext.Provider>;
   }
@@ -152,6 +167,8 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     setAnalyticsEnabled: (v) => persist({ analyticsEnabled: v }),
     setCurrentState: (v) => setState((prev) => ({ ...prev, currentState: v })),
     setSessionUnlocked: (v) => setState((prev) => ({ ...prev, sessionUnlocked: v })),
+    setWearableMetrics: (v) => setState((prev) => ({ ...prev, wearableMetrics: v })),
+    setWearableProvider: (v) => setState((prev) => ({ ...prev, wearableProvider: v })),
   };
 
   return <AppStateContext.Provider value={value}>{children}</AppStateContext.Provider>;

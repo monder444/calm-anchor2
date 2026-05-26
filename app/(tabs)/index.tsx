@@ -8,10 +8,11 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Svg, Circle } from 'react-native-svg';
 import {
   Shield, Scan, Sprout, Settings, Activity,
-  Wind, Brain, Heart, Sun, Zap, type LucideIcon,
+  Wind, Brain, Heart, Sun, Zap, Watch, type LucideIcon,
 } from 'lucide-react-native';
 import { useAppState } from '../../lib/app-state';
 import { classifyState, generateMockSnapshot, type MentalState } from '../../lib/stress-engine';
+import { PROVIDERS, stressColor, formatLastSync } from '../../lib/wearable-service';
 import { useColors } from '../../hooks/use-colors';
 import type { ColorScheme } from '../../theme/colors';
 import { AmbientOrbs } from '../../components/ui/AmbientOrbs';
@@ -57,6 +58,16 @@ function getSuggestions(state: string): { icon: LucideIcon; label: string; desc:
       { icon: Activity,label: 'Guided Meditations', desc: '5–20 minute mindfulness',     route: '/meditations' },
     ];
   }
+}
+
+function DeviceMetric({ label, value, unit, color }: { label: string; value: string; unit: string; color: string }) {
+  return (
+    <View style={{ flex: 1, alignItems: 'center', gap: 2 }}>
+      <Text style={{ fontSize: 17, fontWeight: '700', color }}>{value}</Text>
+      <Text style={{ fontSize: 9, color: 'rgba(255,255,255,0.4)' }}>{unit}</Text>
+      <Text style={{ fontSize: 9, color: 'rgba(255,255,255,0.45)', fontWeight: '600', letterSpacing: 0.4 }}>{label}</Text>
+    </View>
+  );
 }
 
 function WellnessCircle({ value, c }: { value: number; c: ColorScheme }) {
@@ -124,7 +135,7 @@ const STATE_LABELS: Record<MentalState, string> = {
 
 export default function HomeScreen() {
   const router = useRouter();
-  const { currentState, setCurrentState, ghostMode, completedWins, sensitivity, firstName, profilePhotoUri } = useAppState();
+  const { currentState, setCurrentState, ghostMode, completedWins, sensitivity, firstName, profilePhotoUri, wearableMetrics, wearableProvider } = useAppState();
   const c = useColors();
   const styles = useMemo(() => makeStyles(c), [c]);
 
@@ -140,7 +151,14 @@ export default function HomeScreen() {
   }, []);
 
   const stateKey = currentState?.state ?? 'baseline';
-  const wellness = currentState?.wellnessPercentage ?? 90;
+  const rawWellness = currentState?.wellnessPercentage ?? 90;
+  // Blend VibeScan (60%) with device wellness (40%) when wearable is connected
+  const deviceWellness = wearableMetrics ? Math.round(100 - wearableMetrics.stressScore) : null;
+  const wellness = deviceWellness !== null
+    ? Math.round(rawWellness * 0.6 + deviceWellness * 0.4)
+    : rawWellness;
+
+  const connectedDevice = PROVIDERS.find(p => p.id === wearableProvider);
   const suggestions = getSuggestions(stateKey);
 
   const stateColor = (
@@ -206,9 +224,66 @@ export default function HomeScreen() {
                 <Sprout size={11} color={c.primary} />
                 <Text style={styles.chipText}>{completedWins.length} wins</Text>
               </View>
+              {wearableMetrics && (
+                <>
+                  <View style={styles.chip}>
+                    <Heart size={11} color="#f87171" />
+                    <Text style={styles.chipText}>{wearableMetrics.heartRate} bpm</Text>
+                  </View>
+                  <View style={styles.chip}>
+                    <Activity size={11} color={stressColor(wearableMetrics.stressScore)} />
+                    <Text style={styles.chipText}>stress {wearableMetrics.stressScore}</Text>
+                  </View>
+                  <View style={styles.chip}>
+                    <Wind size={11} color="#4ade80" />
+                    <Text style={styles.chipText}>SpO₂ {wearableMetrics.spO2}%</Text>
+                  </View>
+                </>
+              )}
+              {!wearableMetrics && (
+                <TouchableOpacity onPress={() => router.push('/wearable' as any)} style={styles.chip}>
+                  <Watch size={11} color={c.mutedForeground} />
+                  <Text style={[styles.chipText, { color: c.mutedForeground }]}>Connect device</Text>
+                </TouchableOpacity>
+              )}
             </View>
           </LinearGradient>
         </Animated.View>
+
+        {/* Device Insights */}
+        {wearableMetrics && connectedDevice && (
+          <Animated.View entering={FadeInDown.delay(100).duration(400)}>
+            <TouchableOpacity onPress={() => router.push('/wearable' as any)} activeOpacity={0.85} style={styles.deviceCard}>
+              <View style={styles.deviceCardTop}>
+                <View style={styles.deviceCardLeft}>
+                  <Text style={styles.deviceIcon}>{connectedDevice.icon}</Text>
+                  <View>
+                    <Text style={styles.deviceName}>{connectedDevice.name}</Text>
+                    <Text style={styles.deviceSync}>Synced {formatLastSync(wearableMetrics.lastSync)}</Text>
+                  </View>
+                </View>
+                <View style={styles.deviceBattery}>
+                  <Text style={styles.deviceBatteryText}>🔋 {wearableMetrics.batteryLevel}%</Text>
+                </View>
+              </View>
+              <View style={styles.deviceMetrics}>
+                <DeviceMetric label="HR" value={`${wearableMetrics.heartRate}`} unit="bpm" color={c.primary} />
+                <DeviceMetric label="HRV" value={`${wearableMetrics.hrv}`} unit="ms" color="#9d4edd" />
+                <DeviceMetric label="SpO₂" value={`${wearableMetrics.spO2}`} unit="%" color="#4ade80" />
+                <DeviceMetric label="Stress" value={`${wearableMetrics.stressScore}`} unit="/100" color={stressColor(wearableMetrics.stressScore)} />
+              </View>
+              {wearableMetrics.sleepScore !== null && (
+                <View style={styles.deviceSleepRow}>
+                  <Text style={styles.deviceSleepLabel}>Sleep score</Text>
+                  <View style={styles.deviceSleepTrack}>
+                    <View style={[styles.deviceSleepFill, { width: `${wearableMetrics.sleepScore}%` as any }]} />
+                  </View>
+                  <Text style={styles.deviceSleepValue}>{wearableMetrics.sleepScore}/100</Text>
+                </View>
+              )}
+            </TouchableOpacity>
+          </Animated.View>
+        )}
 
         {/* Quick Actions */}
         <Animated.View entering={FadeInDown.delay(120).duration(400)}>
@@ -307,6 +382,30 @@ function makeStyles(c: ColorScheme) {
     chipText: { fontSize: 10, fontWeight: '600', color: c.mutedForeground },
 
     sectionTitle: { fontSize: 13, fontWeight: '700', color: c.foreground, marginBottom: 12 },
+
+    deviceCard: {
+      borderRadius: 24, padding: 18,
+      backgroundColor: c.muted, borderWidth: 1, borderColor: c.border,
+      gap: 14,
+    },
+    deviceCardTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+    deviceCardLeft: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+    deviceIcon: { fontSize: 24 },
+    deviceName: { fontSize: 13, fontWeight: '700', color: c.foreground },
+    deviceSync: { fontSize: 10, color: c.mutedForeground, marginTop: 1 },
+    deviceBattery: {},
+    deviceBatteryText: { fontSize: 11, color: c.mutedForeground },
+    deviceMetrics: {
+      flexDirection: 'row',
+      backgroundColor: 'rgba(139,92,246,0.06)',
+      borderRadius: 16, padding: 12,
+      borderWidth: 1, borderColor: 'rgba(139,92,246,0.12)',
+    },
+    deviceSleepRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+    deviceSleepLabel: { fontSize: 11, color: c.mutedForeground, width: 70 },
+    deviceSleepTrack: { flex: 1, height: 6, backgroundColor: 'rgba(255,255,255,0.08)', borderRadius: 3, overflow: 'hidden' },
+    deviceSleepFill: { height: '100%', backgroundColor: '#4361ee', borderRadius: 3 },
+    deviceSleepValue: { fontSize: 11, color: c.mutedForeground, width: 44, textAlign: 'right' },
 
     grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
     catCard: {
