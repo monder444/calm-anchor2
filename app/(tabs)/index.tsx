@@ -31,7 +31,7 @@ const CATEGORY_CARDS = [
   { icon: Shield,  label: 'Panic Shield',  route: '/shield',           glow: 'rgba(245,158,11,0.55)',  iconColor: '#f59e0b', bg: 'rgba(245,158,11,0.18)' },
   { icon: Scan,    label: 'VibeScan',      route: '/vibescan',         glow: 'rgba(139,92,246,0.55)',  iconColor: '#8b5cf6', bg: 'rgba(139,92,246,0.18)' },
   { icon: Brain,   label: 'Meditations',   route: '/meditations',      glow: 'rgba(157,78,221,0.55)',  iconColor: '#9d4edd', bg: 'rgba(157,78,221,0.18)' },
-  { icon: Heart,   label: 'Mental Health', route: '/(tabs)/therapist', glow: 'rgba(67,97,238,0.55)',   iconColor: '#4361ee', bg: 'rgba(67,97,238,0.18)' },
+  { icon: Heart,   label: 'Therapist',     route: '/(tabs)/therapist', glow: 'rgba(67,97,238,0.55)',   iconColor: '#4361ee', bg: 'rgba(67,97,238,0.18)' },
 ];
 
 function getSuggestions(state: string): { icon: LucideIcon; label: string; desc: string; route: string }[] {
