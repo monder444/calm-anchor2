@@ -128,7 +128,7 @@ export default function HomeScreen() {
   const c = useColors();
   const styles = useMemo(() => makeStyles(c), [c]);
 
-  const displayName = ghostMode ? 'Welcome' : (firstName || 'Friend');
+  const displayName = firstName || (ghostMode ? 'Anonymous' : 'Friend');
   const initials = firstName
     ? firstName.trim().split(' ').slice(0, 2).map(n => n[0]).join('').toUpperCase()
     : '?';
