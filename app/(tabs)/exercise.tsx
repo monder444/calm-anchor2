@@ -13,13 +13,15 @@ import * as Speech from 'expo-speech';
 import * as Haptics from 'expo-haptics';
 import { Svg, Circle, Ellipse, Path, Rect } from 'react-native-svg';
 import {
-  Zap, Activity, Wind, Waves, Volume2, VolumeX, X, ChevronRight, Check, Settings,
+  Zap, Activity, Wind, Waves, Volume2, VolumeX, X, ChevronRight, Check, Settings, Lock,
   type LucideIcon,
 } from 'lucide-react-native';
 import { AmbientOrbs } from '../../components/ui/AmbientOrbs';
 import { useColors } from '../../hooks/use-colors';
 import { useAppState } from '../../lib/app-state';
 import type { ColorScheme } from '../../theme/colors';
+import { isExerciseFree } from '../../lib/subscription';
+import PaywallModal from '../../components/PaywallModal';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -828,7 +830,9 @@ function PlayerView({ exercise, onClose }: { exercise: Exercise; onClose: () => 
 
 // ─── ExerciseCard ─────────────────────────────────────────────────────────────
 
-function ExerciseCard({ exercise, onPress }: { exercise: Exercise; onPress: () => void }) {
+function ExerciseCard({ exercise, onPress, locked }: {
+  exercise: Exercise; onPress: () => void; locked?: boolean;
+}) {
   const c = useColors();
   const IconComp = exercise.icon;
 
@@ -889,6 +893,27 @@ function ExerciseCard({ exercise, onPress }: { exercise: Exercise; onPress: () =
           <ChevronRight size={14} color={c.mutedForeground} />
         </View>
       </View>
+        {locked && (
+          <View style={[
+            StyleSheet.absoluteFill,
+            {
+              borderRadius: 24,
+              backgroundColor: 'rgba(0,0,0,0.42)',
+              alignItems: 'flex-end',
+              justifyContent: 'flex-start',
+              padding: 10,
+            },
+          ]}>
+            <View style={{
+              flexDirection: 'row', alignItems: 'center', gap: 4,
+              backgroundColor: 'rgba(139,92,246,0.85)',
+              paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8,
+            }}>
+              <Lock size={10} color="#fff" />
+              <Text style={{ fontSize: 10, color: '#fff', fontWeight: '700' }}>Premium</Text>
+            </View>
+          </View>
+        )}
     </TouchableOpacity>
   );
 }
@@ -898,7 +923,10 @@ function ExerciseCard({ exercise, onPress }: { exercise: Exercise; onPress: () =
 function ListView({ onSelect }: { onSelect: (e: Exercise) => void }) {
   const c = useColors();
   const styles = useMemo(() => makeStyles(c), [c]);
-  const { currentState } = useAppState();
+  const { currentState, plan } = useAppState();
+  const isPremium = plan === 'premium';
+  const [paywallVisible, setPaywallVisible] = useState(false);
+  const [paywallTitle, setPaywallTitle] = useState<string | undefined>();
   const router = useRouter();
   const [activeCategory, setActiveCategory] = useState('All');
 
@@ -968,9 +996,27 @@ function ListView({ onSelect }: { onSelect: (e: Exercise) => void }) {
       {/* Exercise cards */}
       {filtered.map((ex, i) => (
         <Animated.View key={ex.id} entering={FadeInDown.delay(120 + i * 50).duration(400)}>
-          <ExerciseCard exercise={ex} onPress={() => onSelect(ex)} />
+          <ExerciseCard
+            exercise={ex}
+            locked={!isPremium && !isExerciseFree(ex.id)}
+            onPress={() => {
+              if (!isPremium && !isExerciseFree(ex.id)) {
+                setPaywallTitle(ex.title);
+                setPaywallVisible(true);
+              } else {
+                onSelect(ex);
+              }
+            }}
+          />
         </Animated.View>
       ))}
+
+      <PaywallModal
+        visible={paywallVisible}
+        onClose={() => setPaywallVisible(false)}
+        reason="exercise"
+        contentTitle={paywallTitle}
+      />
 
     </ScrollView>
   );
