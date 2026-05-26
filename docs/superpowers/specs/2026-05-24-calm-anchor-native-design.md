@@ -1,7 +1,7 @@
 # Calm Anchor — Native App Design Spec
 
 **Date:** 2026-05-24  
-**Last updated:** 2026-05-25  
+**Last updated:** 2026-05-26  
 **Status:** Implemented (MVP)  
 **Platform:** Android (Expo managed workflow)  
 **Source of truth:** `Calm Anchor-web-codebase.xml`, `calm-anchor-prd.md`, `DESIGN.md`
@@ -32,7 +32,7 @@ The product is a supportive wellness tool, not a clinical app. It helps users de
 | Therapist avatars | Bundled PNG assets (`assets/therapist-*.png`) | Original AI portrait images from web app |
 | VibeScan | Camera face scan (expo-camera) | Preserved from web app; falls back to simulated |
 | Voice | TTS + STT in MVP | expo-speech (TTS) + @react-native-voice/voice (STT) |
-| Navigation tabs | 4 tabs: Home · Anchor · Therapist · Settings | VibeScan/Shield/Nudge launch from Home; Nudge is its own screen |
+| Navigation tabs | 4 tabs: Home · Anchor · Therapist · Tools | Settings accessible via icon in top-right of all tab screens; VibeScan/Shield/Nudge launch from Home |
 | Profile | Transparent modal at `/profile-edit` | Name + photo edit; `expo-image-picker` for photo |
 
 ---
@@ -203,12 +203,17 @@ Root Stack (_layout.tsx)
 - On auth success: check `onboarded` in AppState → route accordingly.
 
 ### 6.2 Onboarding
-- 4-step full-screen pager (no bottom tabs):
-  - **Step 1 — Name:** Text input for first name, saved to `AppState.firstName`. Skip option sets name to `'Friend'`.
-  - **Step 2 — Welcome:** Product value proposition with animated illustration.
-  - **Step 3 — Concern:** Support style preference (Anxiety / Stress / Mood / General), saved to `AppState.concern`.
-  - **Step 4 — Theme:** Dark / Light preference, saved to `AppState.theme`.
-- On complete: writes `onboarded = true` to AppState + AsyncStorage, navigates to tabs.
+7-screen full-screen pager (no bottom tabs), slide-transition animation via `FadeInRight/FadeOutLeft` (forward) and `FadeInLeft/FadeOutRight` (back). Progress bar at top with 7 segments filled up to the current step.
+
+- **Step 1 — Welcome:** `StarLogo` (80px), product title + tagline, amber-bordered safety card (crisis reminder + 988 crisis line), "Get started" primary button, "Just look around" secondary link that skips all steps and calls `setOnboarded(true)` with defaults.
+- **Step 2 — Goals:** Multi-select chips for 6 focus areas (Anxiety & worry, Stress & burnout, Low mood, Panic attacks, Sleep issues, Emotions & relationships). Chips toggle with a checkmark and primary-tint background. "Continue" / "Skip for now" button at bottom. On advance: `setGoals(selectedGoals)` + `setConcern(selectedGoals.join(' '))`.
+- **Step 3 — Style:** Two mode cards (Gentle support / Active coaching) with icon backgrounds. Tapping a card calls `setAppStyle(id)` and immediately advances.
+- **Step 4 — Sensors:** Two `Switch` toggle rows (Camera VibeScan, Wearable stress detection) in a card container with a divider between them. Privacy link → `Alert.alert()` with full health-data explanation. Toggles directly call `setVibeScanEnabled` / `setWearableStressEnabled`. "Continue" button advances without saving new data (toggles already persisted reactively).
+- **Step 5 — Notifications:** Three preset option cards (Daily check-in / Supportive nudges / No notifications). Tapping calls `setNotificationPreset(id)` and immediately advances.
+- **Step 6 — Therapist (optional):** Compact therapist cards in a `ScrollView`. Recommended persona badge driven by `getRecommendedId(selectedGoals)`. Selected card shows primary border + `LinearGradient` overlay + checkmark circle. "Continue with [Name]" button triggers Supabase `user_therapist_preferences` upsert then advances. "Skip for now" advances without upsert.
+- **Step 7 — Tour:** Four pillar cards (Home, Anchor, Tools, Therapist) with colored icon backgrounds and one-line descriptions. "Go to Home" calls `setOnboarded(true)` + `router.replace('/(tabs)')`.
+
+On complete: writes `onboarded = true` to AppState + AsyncStorage, navigates to `/(tabs)`.
 
 ### 6.3 Home
 - Time-based greeting using `firstName` from AppState (e.g. "Good morning, Martin").
@@ -222,11 +227,9 @@ Root Stack (_layout.tsx)
 
 ### 6.4 VibeScan (modal)
 - Full-screen modal (`presentation: 'modal'`).
-- Requests camera permission via `expo-camera`; falls back to simulated scan if denied.
-- Front camera preview with progress ring overlay (30-second countdown).
-- On completion: captures frame → base64 → invokes `analyze-face` edge function.
-- On result: classification card with label, description, stress index, and navigation suggestions.
-- On error: falls back to stress-engine mock snapshot.
+- **Disabled state**: if `AppState.vibeScanEnabled === false`, the screen renders a friendly "VibeScan is Off" view with a camera icon, explanation text, and an "Open Settings" button that navigates to `/(tabs)/settings`. No camera access is attempted.
+- **Enabled state**: requests camera permission via `expo-camera`; falls back to simulated scan if denied. Front camera preview with progress ring overlay (30-second countdown). On completion: captures frame → base64 → invokes `analyze-face` edge function. On result: classification card with label, description, stress index, and navigation suggestions. On error: falls back to stress-engine mock snapshot.
+- Idle screen explanation: "The camera reads your facial expression in real time to estimate your emotional state. No images are stored or used for identification. You can turn VibeScan off at any time in Settings."
 - Swipe-down or X button cancels and returns to Home.
 
 ### 6.5 Shield (modal)
@@ -270,17 +273,26 @@ Root Stack (_layout.tsx)
 - Tap outside dimmed backdrop to dismiss.
 
 ### 6.9 Meditations (list + player)
-- **List screen**: scrollable cards with title, subtitle, duration, icon, semantic color.
+- **List screen**: scrollable cards with title, subtitle, duration, icon, semantic color. Each card shows two metadata badges below the loading indicator:
+  - **Online badge**: wifi icon + "Streams online" (muted style) — indicates audio is not cached locally.
+  - **Tone badge**: color-coded pill — "Very calming" (teal), "Neutral" (muted), "Emotion-focused" (amber).
+  - Tone assignments: Breathing Meditation, Short Body Scan, Body Scan for Sleep → Very calming; Body & Sound, Breath Sound Body, Complete Meditation → Neutral; Working with Difficulties, Loving Kindness → Emotion-focused.
 - **Player screen**: artwork area with color background, title, play/pause, progress bar (seekable), elapsed/remaining time, skip ±15s, volume slider.
 - Audio via `expo-av`, streamed from `meditation-audio` edge function URL.
 - Graceful offline/error message if audio unavailable.
 
 ### 6.10 Therapist Select
-- Header: "Choose your guide" + disclaimer card (`AlertTriangle` + "AI wellness coaching — not a substitute for licensed therapy or crisis care").
-- Scrollable list of 5 persona cards: `Image source={t.avatarSource}`, name, approach subtitle, description, chevron.
-- Last-selected therapist highlighted with primary border + tinted background.
-- Upserts preference to `user_therapist_preferences` on select.
-- Navigates to Therapist Intro.
+- Header: "AI Therapists" title + Settings icon button (top-right, navigates to Settings).
+- Intro copy: "Choose one guide to start — you can switch anytime." + conditional sub-copy showing recommended persona's name when a match exists.
+- Disclaimer card (`AlertTriangle` + "AI wellness coaching — not a substitute for licensed therapy or crisis care").
+- Scrollable list of 5 persona cards (tap-to-select, no immediate navigation):
+  - **Unselected**: `ChevronRight` icon, standard border, no background tint.
+  - **Selected**: 2px primary border, `LinearGradient` inner glow overlay (`StyleSheet.absoluteFill`), checkmark badge on avatar (absolute, bottom-right, primary background with white border), `selectedCircle` replaces `ChevronRight`.
+  - **Recommended (unselected)**: `${c.primary}50` border color. "✦ Recommended for you" badge above the persona name.
+  - Specialty chips (first 2) shown below description; chips use primary tint when card is selected.
+- Always-visible "Continue with [Name]" / "Choose a guide above" button at the bottom. Disabled state uses muted style. Tapping triggers Supabase `user_therapist_preferences` upsert then navigates to Therapist Intro.
+- Recommendation heuristic (`getRecommendedId`): iterates `THERAPISTS` checking `t.recommendedFor.some(kw => concern.toLowerCase().includes(kw))`; first match wins. Pre-selects recommended persona on first visit (no saved preference).
+- `useEffect` on mount: reads `user_therapist_preferences` from Supabase for the current user; if saved, sets `selectedId`; if not saved but `recommendedId` exists, pre-selects it.
 
 ### 6.11 Therapist Intro
 - Persona avatar (104×104, `borderRadius: 52`, `overflow: 'hidden'`), name, approach subtitle.
@@ -308,6 +320,11 @@ Root Stack (_layout.tsx)
 - Sensitivity slider: 1–5 with descriptive label.
 - Theme toggle: Dark / Light (calls `setColorScheme` + persists via AppState).
 - Ghost Mode toggle.
+- **Sensors & AI section** (between Privacy & Data and Legal & About):
+  - Section header with explanatory sub-note.
+  - Camera VibeScan toggle row (`Camera` icon, purple tint): reads/writes `vibeScanEnabled` in AppState.
+  - Wearable stress detection toggle row (`Activity` icon, teal tint): reads/writes `wearableStressEnabled` in AppState.
+  - "How we handle your health data →" link below the card: opens `Alert.alert()` describing camera frame locality, wearable data locality, encrypted storage, and delete path.
 - Safety Resources row → Safety screen.
 - Wearable Setup row → Wearable screen.
 - Reset Onboarding (confirm dialog + clear AppState).
@@ -404,9 +421,17 @@ Exact pixel-square dimensions: `TILE_SIZE = (Dimensions.get('window').width - 40
 ```ts
 interface AppState {
   onboarded: boolean;
-  firstName: string;            // collected in onboarding step 1
-  profilePhotoUri: string;      // local URI from expo-image-picker
-  concern: string;              // primary support style preference
+  firstName: string;                           // set via profile edit
+  profilePhotoUri: string;                     // local URI from expo-image-picker
+  concern: string;                             // goals joined as keywords for therapist heuristic
+  goals: string[];                             // onboarding step 2 — selected focus area IDs
+  appStyle: 'gentle' | 'full';                 // onboarding step 3 — support intensity
+  notificationPreset: 'daily' | 'supportive' | 'none';  // onboarding step 5
+  vibeScanEnabled: boolean;                    // onboarding step 4 + Settings → Sensors & AI
+  wearableStressEnabled: boolean;              // onboarding step 4 + Settings → Sensors & AI
+  pinEnabled: boolean;
+  biometricEnabled: boolean;
+  analyticsEnabled: boolean;
   theme: 'dark' | 'light';
   sensitivity: 1 | 2 | 3 | 4 | 5;
   ghostMode: boolean;
@@ -415,15 +440,19 @@ interface AppState {
   wearableConnected: boolean;
   vibeScanCalibrated: boolean;
   voiceMuted: boolean;
-  completedWins: string[];      // array of completed task IDs (not a count)
-  plantGrowth: number;          // 0–100
-  currentState: StressClassification | null;  // not persisted — resets on app open
+  completedWins: string[];                     // array of completed task IDs (not a count)
+  plantGrowth: number;                         // 0–100
+  // Not persisted — reset on app launch:
+  currentState: StressClassification | null;
+  sessionUnlocked: boolean;
+  wearableMetrics: WearableMetrics | null;
+  wearableProvider: WearableProvider | null;
 }
 ```
 
 ### 8.2 Persistence
-- All fields except `currentState` persisted to AsyncStorage under key `calm_anchor_state`.
-- `currentState` resets to `null` on app launch.
+- All fields except `currentState`, `sessionUnlocked`, `wearableMetrics`, `wearableProvider` persisted to AsyncStorage under key `calm_anchor_state`.
+- Non-persisted fields reset to `null` / `false` on every app launch.
 - Theme change calls `setColorScheme(v)` (NativeWind) + `persist({ theme: v })` simultaneously.
 
 ### 8.3 Supabase Auth Integration
@@ -503,14 +532,17 @@ interface TherapistPersona {
   name: string;
   approach: string;
   description: string;
-  avatarName: string;                     // 2-letter initials fallback
+  avatarName: string;                       // 2-letter initials fallback
   avatarSource: ReturnType<typeof require>; // local PNG via require()
   specialties: string[];
   systemPromptHint: string;
+  recommendedFor: string[];                 // lowercase keyword substrings matched against concern string
 }
 ```
 
 Avatar assets are bundled at build time (`assets/therapist-*.png`) and referenced via `require()`. No network request is needed to display therapist portraits.
+
+The `getRecommendedId(concern: string)` function (defined in both `app/(tabs)/therapist.tsx` and `app/onboarding.tsx`) iterates `THERAPISTS` and returns the first `id` where `t.recommendedFor.some(kw => concern.toLowerCase().includes(kw))`. When called with the joined `goals` array (e.g. `"anxiety sleep"`), it selects the best-matched persona for the recommendation badge.
 
 ---
 
@@ -523,22 +555,29 @@ Avatar assets are bundled at build time (`assets/therapist-*.png`) and reference
 - [x] AppState context + AsyncStorage persistence (with `firstName`, `profilePhotoUri`, `completedWins` array)
 - [x] Supabase client setup with SecureStore adapter
 - [x] Auth flow (login, register, reset-password, Google OAuth)
-- [x] Onboarding (4 steps including name collection)
+- [x] Onboarding (7-screen redesign: goals, style, sensors consent, notifications, therapist, tour)
+- [x] AppState extended: `goals`, `appStyle`, `notificationPreset`, `vibeScanEnabled`, `wearableStressEnabled`, `pinEnabled`, `biometricEnabled`, `analyticsEnabled`
 - [x] Home screen (greeting, state card, Quick Actions tiles, Suggested for You, tappable avatar)
 - [x] Profile edit modal (name + photo via expo-image-picker)
 - [x] Anchor screen + micro-task logic
 - [x] Nudge screen (3 timed coping exercises with countdown + pulse animation)
+- [x] Tools tab (exercise library, mood shortcuts, outcome-based category filters, ForYou state-based lists)
 - [x] Settings + Ghost Mode + theme switching
+- [x] Settings → Sensors & AI section (VibeScan toggle, wearable toggle, health data privacy alert)
+- [x] Settings icon on all tab screens (top-right, navigates to Settings)
 - [x] Safety screen
-- [x] Therapist Select + Intro + Chat (text + voice mode)
+- [x] Therapist Select (redesigned: tap-to-select cards, primary border + glow on selection, checkmark badge, recommended badge, always-visible continue button)
+- [x] Therapist persona `recommendedFor` keyword arrays + recommendation heuristic
+- [x] Therapist Intro + Chat (text + voice mode)
 - [x] Direct Gemini AI integration (`lib/gemini-client.ts`)
 - [x] Bundled therapist portrait assets
-- [x] VibeScan (expo-camera + analyze-face edge function)
+- [x] VibeScan (expo-camera + analyze-face edge function + disabled state when toggle is off)
 - [x] Shield (Brave Voice + Grounding Guide, expo-speech + haptics)
-- [x] Meditations list + player (expo-av)
+- [x] Meditations list + player (expo-av) + tone/online badges
 - [x] Wearable Setup screen
 - [x] Dark/light theme toggle with full `useColors()` coverage across all screens
 - [x] Android safe-area insets on chat screen
+- [x] PIN + biometric auth (lock screen, Settings security section)
 
 ### Remaining (Post-MVP)
 - [ ] Real wearable integrations (Apple Health, Google Fit, Oura, Fitbit)

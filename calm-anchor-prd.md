@@ -35,7 +35,17 @@ Calm Anchor brings together three usually separate behaviors into one loop: dete
 ## Core user journeys
 
 ### 1. New user onboarding
-A user opens the app and sees a 4-step onboarding flow: name collection, welcome + product value proposition, support style preference (anxiety / stress / mood / general), and theme preference (dark / light). The user's first name is saved and displayed on the Home screen. Settings supports resetting onboarding for QA or user reset flows.
+A user opens the app and moves through a 7-screen onboarding flow designed to feel calm and low-pressure:
+
+1. **Welcome** — StarLogo, product tagline, and a safety disclaimer card with the 988 crisis line. A "Just look around" option skips all setup and enters the app with defaults.
+2. **Goals** — Multi-select chips for up to 6 focus areas (Anxiety & worry, Stress & burnout, Low mood, Panic attacks, Sleep issues, Emotions & relationships). Optional — skip proceeds without saving.
+3. **Support style** — Two mode cards: Gentle support (soft nudges, shorter sessions) or Active coaching (structured CBT, voice guidance). Tapping a card selects and immediately advances.
+4. **Sensors & AI** — Toggle switches for Camera VibeScan and Wearable stress detection with a "How we handle your health data" privacy info link.
+5. **Notifications** — Three preset cards: Daily check-in, Supportive nudges, or No notifications. Tapping a card selects and immediately advances.
+6. **Therapist** — Optional compact therapist picker with a "Recommended for you" badge inferred from selected goals. User can select a guide, continue with a pre-selected one, or skip. Selection is upserted to `user_therapist_preferences` in Supabase.
+7. **Tour** — Four-pillar mini tour cards (Home, Anchor, Tools, Therapist) with icons and short descriptions. "Go to Home" completes onboarding.
+
+Settings retains a Reset Onboarding option for QA and user-reset flows.
 
 ### 2. Daily home check-in
 From Home, the user sees a personalized greeting using their first name, the current inferred emotional state, and recommended actions tailored to that state. A tappable avatar in the top-left opens a profile edit modal for updating name and photo. The app initializes a baseline classification if no current state exists, then surfaces suggested interventions based on panic, anxiety, depression, or baseline states.
@@ -70,8 +80,12 @@ The user can access crisis helplines, emergency information, and a privacy recap
 - Provide sign-out from Settings.
 
 ### B. App state and personalization
-- Maintain app-wide state for: onboarding status, first name, profile photo URI, current emotional classification, sensitivity, theme, Shield mode, notification style, Ghost Mode, voice mute state, plant growth, completed wins (array of task IDs), wearable connection status, and VibeScan calibration.
-- Persist all state fields except `currentState` to AsyncStorage; `currentState` resets on app launch.
+- Maintain app-wide state for: onboarding status, first name, profile photo URI, current emotional classification, sensitivity, theme, Shield mode, notification style, Ghost Mode, voice mute state, plant growth, completed wins (array of task IDs), wearable connection status, VibeScan calibration, and all personalization settings captured during onboarding.
+- Onboarding-set personalization fields: `goals: string[]` (selected focus areas), `concern: string` (goals joined as keywords for therapist recommendation), `appStyle: 'gentle' | 'full'` (support intensity), `notificationPreset: 'daily' | 'supportive' | 'none'`.
+- Sensor control fields: `vibeScanEnabled: boolean` (camera VibeScan on/off), `wearableStressEnabled: boolean` (wearable stress detection on/off). Both default to `true` but are surfaced in onboarding and Settings → Sensors & AI.
+- Security fields: `pinEnabled: boolean`, `biometricEnabled: boolean`.
+- Non-persisted fields reset on app launch: `currentState`, `sessionUnlocked`, `wearableMetrics`, `wearableProvider`.
+- Persist all other fields to AsyncStorage under key `calm_anchor_state`; `currentState` resets to `null` on every launch.
 - Use sensitivity (1–5) as an adjustable multiplier on state classification thresholds.
 
 ### C. Emotional state detection
@@ -105,8 +119,17 @@ The user can access crisis helplines, emergency information, and a privacy recap
 - Cards animate with spring press and color gradient backgrounds.
 - Nudge is reachable from the Home "Suggested for You" section.
 
+### G2. Tools tab (exercise library)
+- Dedicated tab providing a full library of guided somatic and breathing techniques.
+- **Mood shortcuts row**: four horizontally scrollable chips ("In a panic", "Feeling anxious", "Feeling low", "Sleep & unwind") that filter exercises to a curated "For You" list tailored to that state. State-specific lists mix individual exercises and quick-route cards (e.g., "Panic Shield → /shield").
+- **Category filters**: outcome-based labels replace technical category names (e.g., "Calm breathing", "Release tension", "Gentle movement", "Grounding") alongside an "All" tab.
+- **Exercise cards**: each card shows title, duration, category label, and a description. Tapping opens a full-screen exercise modal with step-by-step instructions, animated timer, and completion flow.
+- A `ForYouCard` component renders a discriminated union type (`MoodEntry`) so mood-shortcut lists can include both exercise cards and route shortcut cards without type unsafety.
+
 ### H. AI therapist experience
 - Offer five therapist personas with distinct approaches, bundled portrait avatars, greeting text, topic chips, and AI system prompt hints.
+- Each persona includes a `recommendedFor: string[]` keyword array. On the therapist selection screen (and in onboarding), the best match is determined by checking whether any keyword from the array appears in the user's `concern` string (joined from selected `goals`). The first matching persona is shown as "Recommended for you" with a badge.
+- Therapist Select screen (redesigned): shows all 5 cards in a scrollable list. Tapping a card selects it without navigating — a selected card shows a primary-color border, inner gradient glow layer, and checkmark badge on the avatar. An always-visible "Continue with [Name]" / "Choose a guide above" button handles navigation and Supabase upsert. A "Recommended for you" badge with a star glyph appears above the matching persona's name.
 - Persist therapist sessions and messages per authenticated user in Supabase.
 - Support text mode and voice mode.
 - Use direct Gemini API calls (`gemini-2.0-flash-lite`) from the client via `lib/gemini-client.ts`.
@@ -117,6 +140,7 @@ The user can access crisis helplines, emergency information, and a privacy recap
 
 ### I. Meditation player
 - Show a library of guided meditations with title, subtitle, duration, icon, and semantic color.
+- Each meditation card displays two badges: a **tone badge** ("Very calming" in teal, "Neutral" in muted, "Emotion-focused" in amber) and an **online badge** (wifi icon + "Streams online") indicating that audio is streamed rather than stored locally.
 - Stream audio from the `meditation-audio` Supabase edge function.
 - Support play/pause, time tracking, progress bar (seekable), skip ±15s, and volume controls.
 - Graceful offline/error message if audio is unavailable.
@@ -133,6 +157,10 @@ The user can access crisis helplines, emergency information, and a privacy recap
 - Sensitivity slider: 1–5 with descriptive labels.
 - Light/dark theme toggle (persisted and applied globally via `useColors()` hook).
 - Ghost Mode toggle (hides mental-health labels; changes tab labels and state card copy).
+- **Sensors & AI section** (between Privacy & Data and Legal sections):
+  - Camera VibeScan toggle: enables/disables the camera-based emotional state scan. When off, the VibeScan screen shows a friendly disabled state with a link to Settings.
+  - Wearable stress detection toggle: enables/disables wearable-based HRV/heart-rate integration into the wellness score.
+  - "How we handle your health data" link opens an Alert with detailed privacy explanation (camera frames never leave the device; wearable data stays local; no biometric data in Supabase; deletion available in Settings).
 - Safety resources row → Safety screen.
 - Wearable setup row → Wearable screen.
 - Reset onboarding (confirms + clears AppState + AsyncStorage).
@@ -146,13 +174,15 @@ The user can access crisis helplines, emergency information, and a privacy recap
 
 ## Therapist personas
 
-| Persona | Role | Bundled avatar | Primary use case |
-|---|---|---|---|
-| Aria | Cognitive Behavioral Therapist | `assets/therapist-aria.png` | Reframing thoughts, patterns, clarity. |
-| Maya | Reflective Therapist | `assets/therapist-maya.png` | Emotional validation, reflective conversation. |
-| Noah | Stress Coach | `assets/therapist-noah.png` | Practical stress reduction and action planning. |
-| Luna | Mindfulness Guide | `assets/therapist-luna.png` | Breathing, body awareness, calming presence. |
-| Ethan | Motivational Coach | `assets/therapist-ethan.png` | Momentum, confidence, goal activation. |
+| Persona | Role | Bundled avatar | Primary use case | Recommended for (keywords) |
+|---|---|---|---|---|
+| Aria | Cognitive Behavioral Therapist | `assets/therapist-aria.png` | Reframing thoughts, patterns, clarity. | anxiet, worr, panic, overthink, thought, negative, fear |
+| Maya | Reflective Therapist | `assets/therapist-maya.png` | Emotional validation, reflective conversation. | emotion, feeling, relationship, trauma, grief, lonel, sad, hurt, loss |
+| Noah | Stress Coach | `assets/therapist-noah.png` | Practical stress reduction and action planning. | stress, burnout, work, overwhelm, pressure, exhaust, busy, tired |
+| Luna | Mindfulness Guide | `assets/therapist-luna.png` | Breathing, body awareness, calming presence. | sleep, mindful, calm, ground, body, present, breath, relax, peace |
+| Ethan | Motivational Coach | `assets/therapist-ethan.png` | Momentum, confidence, goal activation. | motiv, depress, purpose, goal, confidence, self-esteem, stuck, unmotivated |
+
+The `recommendedFor` keywords are matched against the user's `concern` string (goals joined as a space-separated string) using `String.includes()`. The first persona whose keyword array contains a match is shown as "Recommended for you" on the therapist selection screen and in onboarding.
 
 ## Screen inventory
 
@@ -162,11 +192,12 @@ The user can access crisis helplines, emergency information, and a privacy recap
 | Register | `(auth)/register` | Login screen link |
 | Reset Password | `(auth)/reset-password` | Login screen link |
 | Onboarding | `onboarding` | Post-auth, pre-tabs |
-| Home | `(tabs)/index` | Bottom tab 1 |
-| Anchor | `(tabs)/anchor` | Bottom tab 2 |
-| Therapist Select | `(tabs)/therapist` | Bottom tab 3 |
-| Settings | `(tabs)/settings` | Bottom tab 4 |
-| VibeScan | `vibescan` | Home CTA / recommendations |
+| Home | `(tabs)/index` | Bottom tab |
+| Anchor | `(tabs)/anchor` | Bottom tab |
+| Therapist Select | `(tabs)/therapist` | Bottom tab |
+| Tools | `(tabs)/tools` | Bottom tab |
+| Settings | `(tabs)/settings` | Top-right Settings icon on all tab screens |
+| VibeScan | `vibescan` | Home CTA / recommendations; shows disabled state when VibeScan toggle is off |
 | Shield | `shield` | Home / recommendations |
 | Nudge | `nudge` | Home "Suggested for You" |
 | Profile Edit | `profile-edit` | Home avatar tap |
@@ -239,7 +270,7 @@ Supabase is used for authentication, profile data, therapist session and message
 - Percentage of high-alert detections that convert into Shield usage.
 
 ### Secondary metrics
-- Onboarding completion rate, including name entry.
+- Onboarding completion rate; skip-all ("Just look around") rate vs. full-flow completion.
 - Nudge exercise completion rate.
 - Repeat usage streaks indicated by completed wins and plant growth progression.
 - Crisis escalation coverage: successful rendering of crisis-response flow when flagged language appears.
@@ -257,16 +288,18 @@ Supabase is used for authentication, profile data, therapist session and message
 
 ### MVP (current state)
 - Authentication (email + Google OAuth).
-- Onboarding with name collection.
+- Calm, 7-screen onboarding: goals, support style, sensors consent, notifications, optional therapist selection, mini tour.
 - Home with personalized greeting, state card, Quick Actions, and Suggested for You.
 - Profile edit (name + photo).
-- Stress classification using VibeScan (camera or simulated).
+- Stress classification using VibeScan (camera or simulated); VibeScan respects on/off toggle.
 - Shield mode (Brave Voice + Grounding Guide).
 - Anchor micro-tasks with plant growth.
-- Nudge coping exercises.
-- Meditation playback via Supabase audio edge function.
-- AI therapist chat (5 personas, text + voice mode, crisis interception) via Gemini API.
-- Settings: theme, sensitivity, Ghost Mode, Shield mode, notification style, wearable setup.
+- Nudge coping exercises (3 timed exercises).
+- Tools tab: categorised exercise library with mood shortcuts, outcome-based filters, and ForYou state-based lists.
+- Meditation playback via Supabase audio edge function; meditations tagged with tone badge and online badge.
+- AI therapist chat (5 personas with recommendation heuristic, text + voice mode, crisis interception) via Gemini API.
+- Therapist selection screen: card-select UI with recommended badge, glow highlight on selection, always-visible continue button.
+- Settings: theme, sensitivity, Ghost Mode, Shield mode, notification style, Sensors & AI toggles, wearable setup.
 - Safety screen with crisis helplines.
 
 ### Post-MVP
