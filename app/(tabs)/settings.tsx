@@ -569,7 +569,7 @@ export default function SettingsScreen() {
               {...rp}
               icon={<IconBg color={c.mutedForeground}><FileText size={18} color={c.mutedForeground} /></IconBg>}
               label="Terms of Service"
-              onPress={() => Linking.openURL('https://vesper.app/terms')}
+              onPress={() => router.push('/terms' as any)}
             />
 
             <Divider styles={styles} />
@@ -580,7 +580,7 @@ export default function SettingsScreen() {
               icon={<IconBg color={c.mutedForeground}><Lock size={18} color={c.mutedForeground} /></IconBg>}
               label="Privacy Policy"
               sub="How we handle your personal information"
-              onPress={() => Linking.openURL('https://vesper.app/privacy')}
+              onPress={() => router.push('/privacy' as any)}
             />
 
             <Divider styles={styles} />

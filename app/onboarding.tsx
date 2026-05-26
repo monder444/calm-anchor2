@@ -3,7 +3,7 @@ import { View, Text, TextInput, TouchableOpacity, StyleSheet, KeyboardAvoidingVi
 import Animated, { FadeInRight, FadeOutLeft, FadeInLeft, FadeOutRight, FadeIn, useSharedValue, withRepeat, withTiming, useAnimatedStyle } from 'react-native-reanimated';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
-import { Shield, Eye, Lock, Sprout, ChevronRight, Check, ArrowLeft } from 'lucide-react-native';
+import { Shield, Eye, Lock, Sprout, ChevronRight, Check, ArrowLeft, Square, CheckSquare } from 'lucide-react-native';
 import StarLogo from '../components/ui/StarLogo';
 import { AmbientOrbs } from '../components/ui/AmbientOrbs';
 import { useAppState } from '../lib/app-state';
@@ -110,7 +110,9 @@ export default function OnboardingScreen() {
 function NameStep({ onNext }: { onNext: (name: string) => void }) {
   const c = useColors();
   const styles = useMemo(() => makeStyles(c), [c]);
+  const router = useRouter();
   const [name, setName] = useState('');
+  const [agreed, setAgreed] = useState(false);
 
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
@@ -130,15 +132,40 @@ function NameStep({ onNext }: { onNext: (name: string) => void }) {
           autoCapitalize="words"
           autoFocus
           returnKeyType="done"
-          onSubmitEditing={() => name.trim() && onNext(name.trim())}
+          onSubmitEditing={() => name.trim() && agreed && onNext(name.trim())}
         />
         <View style={{ flex: 1 }} />
+
+        {/* Terms agreement */}
         <TouchableOpacity
-          onPress={() => onNext(name.trim() || 'Friend')}
-          activeOpacity={0.8}
-          style={[styles.primaryBtn, { marginTop: 0 }]}
+          onPress={() => setAgreed(v => !v)}
+          activeOpacity={0.7}
+          style={styles.agreeRow}
         >
-          <Text style={styles.primaryBtnText}>{name.trim() ? `Continue as ${name.trim()}` : 'Skip for now'}</Text>
+          {agreed
+            ? <CheckSquare size={20} color={c.primary} />
+            : <Square size={20} color={c.mutedForeground} />
+          }
+          <Text style={styles.agreeText}>
+            I agree to the{' '}
+            <Text
+              style={styles.agreeLink}
+              onPress={(e) => { e.stopPropagation?.(); router.push('/terms' as any); }}
+            >Terms of Service</Text>
+            {' '}and{' '}
+            <Text
+              style={styles.agreeLink}
+              onPress={(e) => { e.stopPropagation?.(); router.push('/privacy' as any); }}
+            >Privacy Policy</Text>
+          </Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          onPress={() => agreed && onNext(name.trim() || 'Friend')}
+          activeOpacity={agreed ? 0.8 : 1}
+          style={[styles.primaryBtn, { marginTop: 12 }, !agreed && styles.primaryBtnDisabled]}
+        >
+          <Text style={styles.primaryBtnText}>{name.trim() ? `Continue as ${name.trim()}` : 'Get started'}</Text>
         </TouchableOpacity>
       </View>
     </KeyboardAvoidingView>
@@ -697,6 +724,13 @@ function makeStyles(c: ColorScheme) {
       paddingHorizontal: 20,
       fontSize: 20, fontWeight: '600', color: c.foreground,
     },
+
+    agreeRow: {
+      flexDirection: 'row', alignItems: 'flex-start', gap: 10,
+      paddingVertical: 4,
+    },
+    agreeText: { flex: 1, fontSize: 13, color: c.mutedForeground, lineHeight: 20 },
+    agreeLink: { color: c.primary, fontWeight: '600' },
 
     primaryBtn: {
       height: 54, borderRadius: 16,
