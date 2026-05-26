@@ -4,7 +4,7 @@ export interface TherapistPersona {
   approach: string;
   description: string;
   avatarName: string; // initials fallback
-  avatarSource: ReturnType<typeof require>; // local image require
+  avatarSource: number; // local image require (React Native image resource ID)
   specialties: string[];
   systemPromptHint: string;
   recommendedFor: string[]; // lowercase keywords matched against user's concern
