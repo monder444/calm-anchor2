@@ -495,23 +495,12 @@ export default function SettingsScreen() {
 
             <Divider styles={styles} />
 
-            {/* Emergency Information */}
-            <NavRow
-              {...rp}
-              icon={<IconBg color={c.destructive}><Phone size={18} color={c.destructive} /></IconBg>}
-              label="Emergency Information"
-              sub="Emergency contact and personal notes"
-              onPress={() => router.push('/safety' as any)}
-            />
-
-            <Divider styles={styles} />
-
             {/* Crisis Resources */}
             <NavRow
               {...rp}
-              icon={<IconBg color={c.primary}><Fingerprint size={18} color={c.primary} /></IconBg>}
+              icon={<IconBg color={c.destructive}><Phone size={18} color={c.destructive} /></IconBg>}
               label="Crisis Resources"
-              sub="Helplines and support services near you"
+              sub="Helplines, emergency contacts and support services"
               onPress={() => router.push('/safety' as any)}
             />
           </View>
