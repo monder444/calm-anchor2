@@ -5,7 +5,7 @@ import Animated, { FadeInDown, SlideInDown, SlideOutDown } from 'react-native-re
 import { Audio } from 'expo-av';
 import {
   ArrowLeft, Play, Pause, SkipBack, SkipForward, Volume2, VolumeX,
-  Wind, Brain, Waves, Heart, ExternalLink, WifiOff,
+  Wind, Brain, Waves, Heart, Moon, ExternalLink, WifiOff,
 } from 'lucide-react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { AmbientOrbs } from '../../components/ui/AmbientOrbs';
@@ -20,20 +20,93 @@ interface MeditationItem {
   duration: string;
   iconColor: string;
   iconBg: string;
+  audioUrl: string;
 }
 
+// Guided meditations provided by UCLA Mindful (uclahealth.org/uclamindful)
+// © The Regents of the University of California — CC BY-NC-ND 4.0
 const MEDITATIONS: MeditationItem[] = [
-  { id: 'breathing-3',    Icon: Wind,  title: '3-Minute Breathing',  subtitle: 'Quick mindful reset',        duration: '3 min',  iconColor: '#8b5cf6', iconBg: 'rgba(139,92,246,0.12)' },
-  { id: 'breathing-5',    Icon: Wind,  title: '5-Minute Breathing',  subtitle: 'Focused breath awareness',   duration: '5 min',  iconColor: '#8b5cf6', iconBg: 'rgba(139,92,246,0.12)' },
-  { id: 'body-scan-4',    Icon: Brain, title: '4-Minute Body Scan',  subtitle: 'Release tension quickly',    duration: '4 min',  iconColor: '#9d4edd', iconBg: 'rgba(157,78,221,0.12)' },
-  { id: 'tension-release',Icon: Waves, title: 'Tension Release',     subtitle: 'Let go of held stress',      duration: '6 min',  iconColor: '#4361ee', iconBg: 'rgba(67,97,238,0.12)' },
-  { id: 'breathing-space',Icon: Heart, title: 'The Breathing Space', subtitle: 'MBCT core practice',         duration: '6 min',  iconColor: '#9d4edd', iconBg: 'rgba(157,78,221,0.12)' },
-  { id: 'body-scan-15',   Icon: Brain, title: '15-Minute Body Scan', subtitle: 'Deep relaxation practice',   duration: '15 min', iconColor: '#4361ee', iconBg: 'rgba(67,97,238,0.12)' },
+  {
+    id: 'breathing',
+    Icon: Wind,
+    title: 'Breathing Meditation',
+    subtitle: 'Anchor attention to the breath',
+    duration: '5 min',
+    iconColor: '#8b5cf6',
+    iconBg: 'rgba(139,92,246,0.12)',
+    audioUrl: 'https://d1cy5zxxhbcbkk.cloudfront.net/guided-meditations/01_Breathing_Meditation.mp3',
+  },
+  {
+    id: 'body-scan-short',
+    Icon: Brain,
+    title: 'Short Body Scan',
+    subtitle: 'Release tension quickly',
+    duration: '3 min',
+    iconColor: '#9d4edd',
+    iconBg: 'rgba(157,78,221,0.12)',
+    audioUrl: 'https://d1cy5zxxhbcbkk.cloudfront.net/guided-meditations/Body-Scan-Meditation.mp3',
+  },
+  {
+    id: 'body-sound',
+    Icon: Waves,
+    title: 'Body & Sound',
+    subtitle: 'Awareness through sensation',
+    duration: '3 min',
+    iconColor: '#4361ee',
+    iconBg: 'rgba(67,97,238,0.12)',
+    audioUrl: 'https://d1cy5zxxhbcbkk.cloudfront.net/guided-meditations/Body-Sound-Meditation.mp3',
+  },
+  {
+    id: 'difficulties',
+    Icon: Heart,
+    title: 'Working with Difficulties',
+    subtitle: 'Meet challenges with compassion',
+    duration: '7 min',
+    iconColor: '#9d4edd',
+    iconBg: 'rgba(157,78,221,0.12)',
+    audioUrl: 'https://d1cy5zxxhbcbkk.cloudfront.net/guided-meditations/04_Meditation_for_Working_with_Difficulties.mp3',
+  },
+  {
+    id: 'loving-kindness',
+    Icon: Heart,
+    title: 'Loving Kindness',
+    subtitle: 'Cultivate warmth and compassion',
+    duration: '9 min',
+    iconColor: '#8b5cf6',
+    iconBg: 'rgba(139,92,246,0.12)',
+    audioUrl: 'https://d1cy5zxxhbcbkk.cloudfront.net/guided-meditations/05_Loving_Kindness_Meditation.mp3',
+  },
+  {
+    id: 'breath-sound-body',
+    Icon: Waves,
+    title: 'Breath, Sound & Body',
+    subtitle: 'Full sensory mindfulness',
+    duration: '12 min',
+    iconColor: '#4361ee',
+    iconBg: 'rgba(67,97,238,0.12)',
+    audioUrl: 'https://d1cy5zxxhbcbkk.cloudfront.net/guided-meditations/02_Breath_Sound_Body_Meditation.mp3',
+  },
+  {
+    id: 'body-scan-sleep',
+    Icon: Moon,
+    title: 'Body Scan for Sleep',
+    subtitle: 'Wind down for deep rest',
+    duration: '13 min',
+    iconColor: '#9d4edd',
+    iconBg: 'rgba(157,78,221,0.12)',
+    audioUrl: 'https://d1cy5zxxhbcbkk.cloudfront.net/guided-meditations/Body-Scan-for-Sleep.mp3',
+  },
+  {
+    id: 'complete',
+    Icon: Brain,
+    title: 'Complete Meditation',
+    subtitle: 'Full mindfulness instructions',
+    duration: '19 min',
+    iconColor: '#4361ee',
+    iconBg: 'rgba(67,97,238,0.12)',
+    audioUrl: 'https://d1cy5zxxhbcbkk.cloudfront.net/guided-meditations/03_Complete_Meditation_Instructions.mp3',
+  },
 ];
-
-function getAudioUrl(id: string): string {
-  return `${process.env.EXPO_PUBLIC_SUPABASE_URL}/functions/v1/meditation-audio?id=${id}`;
-}
 
 function formatTime(secs: number): string {
   const m = Math.floor(secs / 60);
@@ -121,7 +194,7 @@ export default function MeditationsScreen() {
 
     try {
       const { sound } = await Audio.Sound.createAsync(
-        { uri: getAudioUrl(item.id) },
+        { uri: item.audioUrl },
         { shouldPlay: true, volume: muted ? 0 : 1 },
       );
       soundRef.current = sound;
@@ -187,7 +260,7 @@ export default function MeditationsScreen() {
       {/* Intro */}
       <Animated.View entering={FadeInDown.delay(60).duration(400)}>
         <Text style={styles.intro}>
-          Free guided practices from the Free Mindfulness Project. Tap to play directly in the app.
+          Free guided practices from UCLA Mindful. Tap any track to listen directly in the app.
         </Text>
       </Animated.View>
 
@@ -237,7 +310,7 @@ export default function MeditationsScreen() {
         {/* More meditations link */}
         <Animated.View entering={FadeInDown.delay(80 + MEDITATIONS.length * 60).duration(400)}>
           <TouchableOpacity
-            onPress={() => Linking.openURL('https://www.freemindfulness.org/download')}
+            onPress={() => Linking.openURL('https://www.uclahealth.org/uclamindful/guided-meditations')}
             activeOpacity={0.8}
             style={styles.meditationCard}
           >
@@ -245,16 +318,27 @@ export default function MeditationsScreen() {
               <ExternalLink size={20} color={c.mutedForeground} />
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={styles.medTitle}>More Guided Meditations</Text>
-              <Text style={styles.medSub}>Explore dozens more at Free Mindfulness Project</Text>
+              <Text style={styles.medTitle}>More at UCLA Mindful</Text>
+              <Text style={styles.medSub}>Explore meditations in 17+ languages</Text>
             </View>
           </TouchableOpacity>
         </Animated.View>
 
         {/* Attribution */}
-        <Text style={styles.attribution}>
-          Audio from Free Mindfulness Project — Creative Commons licensed.
-        </Text>
+        <Animated.View entering={FadeInDown.delay(80 + (MEDITATIONS.length + 1) * 60).duration(400)}>
+          <TouchableOpacity
+            onPress={() => Linking.openURL('https://www.uclahealth.org/uclamindful')}
+            activeOpacity={0.75}
+            style={styles.attributionCard}
+          >
+            <Text style={styles.attributionTitle}>With gratitude to UCLA Mindful</Text>
+            <Text style={styles.attributionText}>
+              These guided meditations are provided by the UCLA Mindful Awareness Research Center
+              (uclahealth.org/uclamindful). © The Regents of the University of California.
+              Licensed under CC BY-NC-ND 4.0 — free for noncommercial use with attribution.
+            </Text>
+          </TouchableOpacity>
+        </Animated.View>
 
         {/* Spacer for mini player */}
         {activeMeditation && <View style={{ height: 90 }} />}
@@ -347,9 +431,16 @@ function makeStyles(c: ColorScheme) {
     },
     medProgressFill: { height: '100%', backgroundColor: c.primary, borderRadius: 2 },
 
-    attribution: {
-      fontSize: 11, color: c.mutedForeground,
-      textAlign: 'center', paddingVertical: 12,
+    attributionCard: {
+      backgroundColor: 'rgba(139,92,246,0.06)',
+      borderWidth: 1, borderColor: 'rgba(139,92,246,0.15)',
+      borderRadius: 18, padding: 16, gap: 6,
+    },
+    attributionTitle: {
+      fontSize: 13, fontWeight: '700', color: c.primary,
+    },
+    attributionText: {
+      fontSize: 11, color: c.mutedForeground, lineHeight: 17,
     },
 
     player: {
