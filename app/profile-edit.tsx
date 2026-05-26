@@ -1,6 +1,6 @@
 import { useState, useMemo } from 'react';
 import {
-  View, Text, TextInput, TouchableOpacity, Image,
+  View, Text, TextInput, TouchableOpacity, Image, ScrollView,
   StyleSheet, KeyboardAvoidingView, Platform, Alert,
 } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -67,8 +67,11 @@ export default function ProfileEditScreen() {
     <Animated.View entering={FadeIn.duration(200)} style={styles.overlay}>
       <TouchableOpacity style={styles.backdrop} activeOpacity={1} onPress={() => router.back()} />
 
-      <Animated.View entering={SlideInUp.springify().damping(22).stiffness(180)} style={styles.sheet}>
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <KeyboardAvoidingView
+        behavior="padding"
+        keyboardVerticalOffset={Platform.OS === 'android' ? 24 : 0}
+      >
+        <Animated.View entering={SlideInUp.springify().damping(22).stiffness(180)} style={styles.sheet}>
           {/* Handle */}
           <View style={styles.handle} />
 
@@ -80,61 +83,69 @@ export default function ProfileEditScreen() {
             </TouchableOpacity>
           </View>
 
-          {/* Avatar preview */}
-          <View style={styles.avatarSection}>
-            <View style={styles.avatarWrap}>
-              {photoUri ? (
-                <Image source={{ uri: photoUri }} style={styles.avatarImg} />
-              ) : (
-                <View style={styles.avatarPlaceholder}>
-                  <Text style={styles.avatarInitials}>{initials}</Text>
-                </View>
-              )}
-              {photoUri && (
-                <TouchableOpacity
-                  style={styles.clearPhoto}
-                  onPress={() => setPhotoUri('')}
-                  activeOpacity={0.8}
-                >
-                  <X size={12} color="#fff" />
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            bounces={false}
+            contentContainerStyle={styles.scrollContent}
+          >
+            {/* Avatar preview */}
+            <View style={styles.avatarSection}>
+              <View style={styles.avatarWrap}>
+                {photoUri ? (
+                  <Image source={{ uri: photoUri }} style={styles.avatarImg} />
+                ) : (
+                  <View style={styles.avatarPlaceholder}>
+                    <Text style={styles.avatarInitials}>{initials}</Text>
+                  </View>
+                )}
+                {photoUri && (
+                  <TouchableOpacity
+                    style={styles.clearPhoto}
+                    onPress={() => setPhotoUri('')}
+                    activeOpacity={0.8}
+                  >
+                    <X size={12} color="#fff" />
+                  </TouchableOpacity>
+                )}
+              </View>
+
+              <View style={styles.photoActions}>
+                <TouchableOpacity onPress={pickFromLibrary} activeOpacity={0.8} style={styles.photoBtn}>
+                  <ImageIcon size={18} color={c.primary} />
+                  <Text style={styles.photoBtnText}>Library</Text>
                 </TouchableOpacity>
-              )}
+                <TouchableOpacity onPress={takePhoto} activeOpacity={0.8} style={styles.photoBtn}>
+                  <Camera size={18} color={c.primary} />
+                  <Text style={styles.photoBtnText}>Camera</Text>
+                </TouchableOpacity>
+              </View>
             </View>
 
-            <View style={styles.photoActions}>
-              <TouchableOpacity onPress={pickFromLibrary} activeOpacity={0.8} style={styles.photoBtn}>
-                <ImageIcon size={18} color={c.primary} />
-                <Text style={styles.photoBtnText}>Library</Text>
-              </TouchableOpacity>
-              <TouchableOpacity onPress={takePhoto} activeOpacity={0.8} style={styles.photoBtn}>
-                <Camera size={18} color={c.primary} />
-                <Text style={styles.photoBtnText}>Camera</Text>
-              </TouchableOpacity>
+            {/* Name input */}
+            <View style={styles.inputSection}>
+              <Text style={styles.inputLabel}>What should we call you?</Text>
+              <TextInput
+                value={name}
+                onChangeText={setName}
+                placeholder="Nickname, first name, anything you like"
+                placeholderTextColor={c.mutedForeground}
+                style={styles.input}
+                autoCapitalize="words"
+                returnKeyType="done"
+                onSubmitEditing={save}
+                autoFocus={false}
+              />
             </View>
-          </View>
 
-          {/* Name input */}
-          <View style={styles.inputSection}>
-            <Text style={styles.inputLabel}>First Name</Text>
-            <TextInput
-              value={name}
-              onChangeText={setName}
-              placeholder="Your first name"
-              placeholderTextColor={c.mutedForeground}
-              style={styles.input}
-              autoCapitalize="words"
-              returnKeyType="done"
-              onSubmitEditing={save}
-            />
-          </View>
-
-          {/* Save button */}
-          <TouchableOpacity onPress={save} activeOpacity={0.85} style={styles.saveBtn}>
-            <Check size={18} color="#fff" />
-            <Text style={styles.saveBtnText}>Save Changes</Text>
-          </TouchableOpacity>
-        </KeyboardAvoidingView>
-      </Animated.View>
+            {/* Save button */}
+            <TouchableOpacity onPress={save} activeOpacity={0.85} style={styles.saveBtn}>
+              <Check size={18} color="#fff" />
+              <Text style={styles.saveBtnText}>Save Changes</Text>
+            </TouchableOpacity>
+          </ScrollView>
+        </Animated.View>
+      </KeyboardAvoidingView>
     </Animated.View>
   );
 }
@@ -154,9 +165,11 @@ function makeStyles(c: ColorScheme) {
       borderTopLeftRadius: 32,
       borderTopRightRadius: 32,
       paddingHorizontal: 24,
-      paddingBottom: 40,
       borderTopWidth: 1,
       borderColor: c.border,
+    },
+    scrollContent: {
+      paddingBottom: 40,
     },
     handle: {
       width: 40, height: 4, borderRadius: 2,
