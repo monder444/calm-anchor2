@@ -567,6 +567,15 @@ function TappingGuide({ step, accentColor }: { step: ExerciseStep; accentColor: 
 
 // ─── PlayerView ───────────────────────────────────────────────────────────────
 
+// Preprocess step text for natural TTS delivery
+function toSpeechText(text: string): string {
+  return text
+    .replace(/\n/g, '. ')
+    .replace(/[·•–—]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 function PlayerView({ exercise, onClose }: { exercise: Exercise; onClose: () => void }) {
   const c = useColors();
   const styles = useMemo(() => makeStyles(c), [c]);
@@ -576,10 +585,14 @@ function PlayerView({ exercise, onClose }: { exercise: Exercise; onClose: () => 
   const [stepProgress, setStepProgress] = useState(0);
 
   const stepTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const speechDelayRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const voiceMutedRef = useRef(voiceMuted);
+  const voiceMutedRef = useRef(false);
   const preferredVoiceRef = useRef<string | undefined>(undefined);
+
+  // Single-slot speech queue: only the latest pending text is kept.
+  // Utterances complete naturally — step transitions never cut speech mid-word.
+  const pendingTextRef = useRef<string | null>(null);
+  const speakingRef = useRef(false);
 
   const progressWidth = useSharedValue(0);
   const progressBarStyle = useAnimatedStyle(() => ({ width: progressWidth.value }));
@@ -595,9 +608,44 @@ function PlayerView({ exercise, onClose }: { exercise: Exercise; onClose: () => 
 
   useEffect(() => { voiceMutedRef.current = voiceMuted; }, [voiceMuted]);
 
-  useEffect(() => {
-    if (isComplete) return;
+  // drainSpeech: speak the pending text (if any). Called when nothing is playing,
+  // and re-called via onDone after each utterance completes.
+  const drainSpeech = useCallback(() => {
+    if (!pendingTextRef.current || voiceMutedRef.current) {
+      speakingRef.current = false;
+      return;
+    }
+    const text = pendingTextRef.current;
+    pendingTextRef.current = null;
+    speakingRef.current = true;
+    Speech.speak(text, {
+      rate: 0.84,
+      pitch: 0.92,
+      language: 'en-US',
+      voice: preferredVoiceRef.current,
+      onDone: () => { setTimeout(drainSpeech, 350); }, // natural breath-pause between steps
+      onStopped: () => { speakingRef.current = false; },
+      onError: () => { speakingRef.current = false; setTimeout(drainSpeech, 350); },
+    });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Queue text for the current step. If nothing is playing, starts immediately.
+  // If speech is in progress, onDone will pick up the new text automatically.
+  const enqueueStep = useCallback((text: string) => {
+    pendingTextRef.current = toSpeechText(text);
+    if (!speakingRef.current) {
+      setTimeout(drainSpeech, 200); // small lead-in so visual registers first
+    }
+  }, [drainSpeech]);
+
+  const stopSpeech = useCallback(() => {
+    pendingTextRef.current = null;
+    Speech.stop();
+    speakingRef.current = false;
+  }, []);
+
+  useEffect(() => {
+    if (isComplete) { stopSpeech(); return; }
     if (stepTimerRef.current) clearTimeout(stepTimerRef.current);
     if (intervalRef.current) clearInterval(intervalRef.current);
 
@@ -609,18 +657,7 @@ function PlayerView({ exercise, onClose }: { exercise: Exercise; onClose: () => 
       { duration: 300 },
     );
 
-    if (speechDelayRef.current) clearTimeout(speechDelayRef.current);
-    const speechDelay = Math.min(600, step.duration * 0.2);
-    speechDelayRef.current = setTimeout(() => {
-      if (!voiceMutedRef.current) {
-        Speech.speak(step.text.replace(/\n/g, '. '), {
-          rate: 0.72,
-          pitch: 0.92,
-          language: 'en-US',
-          voice: preferredVoiceRef.current,
-        });
-      }
-    }, speechDelay);
+    enqueueStep(step.text);
 
     if (step.haptic === 'light') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     else if (step.haptic === 'medium') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -644,25 +681,24 @@ function PlayerView({ exercise, onClose }: { exercise: Exercise; onClose: () => 
 
     return () => {
       clearTimeout(stepTimerRef.current!);
-      clearTimeout(speechDelayRef.current!);
       clearInterval(intervalRef.current!);
-      Speech.stop();
+      // Intentionally NOT stopping speech — current utterance completes naturally.
+      // The next step's text is registered as pending and plays via onDone.
     };
-  }, [stepIndex, isComplete]);
+  }, [stepIndex, isComplete]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleClose = () => {
     clearTimeout(stepTimerRef.current!);
-    clearTimeout(speechDelayRef.current!);
     clearInterval(intervalRef.current!);
-    Speech.stop();
+    stopSpeech();
     onClose();
   };
 
   const handleSkip = () => {
     clearTimeout(stepTimerRef.current!);
-    clearTimeout(speechDelayRef.current!);
     clearInterval(intervalRef.current!);
-    Speech.stop();
+    // On manual skip, stop immediately and start the next step's audio right away
+    stopSpeech();
     if (stepIndex < exercise.steps.length - 1) {
       setStepIndex(i => i + 1);
     } else {
@@ -671,8 +707,15 @@ function PlayerView({ exercise, onClose }: { exercise: Exercise; onClose: () => 
   };
 
   const handleMuteToggle = () => {
-    if (!voiceMuted) Speech.stop();
-    setVoiceMuted(v => !v);
+    const muting = !voiceMuted;
+    voiceMutedRef.current = muting; // update ref synchronously before drain check
+    if (muting) {
+      stopSpeech();
+    } else {
+      // Unmuting — immediately speak the current step
+      enqueueStep(exercise.steps[stepIndex].text);
+    }
+    setVoiceMuted(muting);
   };
 
   const currentStep = exercise.steps[stepIndex];
