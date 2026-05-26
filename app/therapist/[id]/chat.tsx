@@ -29,7 +29,7 @@ interface Message {
   fromVoice?: boolean;
 }
 
-function TherapistAvatar({ source, size, style }: { source: ReturnType<typeof require>; size: number; style?: object }) {
+function TherapistAvatar({ source, size, style }: { source: number; size: number; style?: object }) {
   return (
     <Image
       source={source}
@@ -77,6 +77,17 @@ export default function TherapistChatScreen() {
     ? `${BASE_SYSTEM}\n\nYour name is ${therapist.name}. Your approach: ${therapist.approach}. ${therapist.systemPromptHint}${topic ? `\n\nThe user's current focus: ${topic}.` : ''}`
     : BASE_SYSTEM;
 
+  // Show greeting immediately — no auth required
+  useEffect(() => {
+    if (!therapist) return;
+    const greeting = topic
+      ? `Hi! I see you'd like to talk about **${topic}**. I'm here for you — take your time.`
+      : `Hi, I'm ${therapist.name}. How are you feeling right now?`;
+    setMessages([{ id: 'intro', role: 'assistant', content: greeting }]);
+    if (ttsEnabled && voiceModeParam === '1') speech.speak(greeting);
+  }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Persist session to Supabase in background (best-effort — failures are silent)
   useEffect(() => {
     if (!session?.user?.id || !therapist) return;
     (async () => {
@@ -85,16 +96,9 @@ export default function TherapistChatScreen() {
         .insert({ user_id: session.user.id, therapist_id: id, system_prompt: systemPrompt })
         .select('id')
         .single();
-      if (data) {
-        setSessionId(data.id);
-        const greeting = topic
-          ? `Hi! I see you'd like to talk about **${topic}**. I'm here for you — take your time.`
-          : `Hi, I'm ${therapist.name}. How are you feeling right now?`;
-        setMessages([{ id: 'intro', role: 'assistant', content: greeting }]);
-        if (ttsEnabled && voiceModeParam === '1') speech.speak(greeting);
-      }
+      if (data) setSessionId(data.id);
     })();
-  }, [session?.user?.id, id]);
+  }, [session?.user?.id, id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     return () => {
@@ -105,7 +109,7 @@ export default function TherapistChatScreen() {
           .eq('id', sessionId).then(() => {});
       }
     };
-  }, [sessionId]);
+  }, [sessionId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const scrollToEnd = useCallback(() => {
     setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 100);
@@ -147,9 +151,15 @@ export default function TherapistChatScreen() {
       persistMessage('assistant', reply);
       if (ttsEnabled && (mode === 'voice' || fromVoice)) speech.speak(reply);
     } catch (err: any) {
-      const msg = err?.message?.includes('EXPO_PUBLIC_GEMINI_API_KEY')
-        ? 'Add your Gemini API key to .env (EXPO_PUBLIC_GEMINI_API_KEY). Get one free at aistudio.google.com'
-        : "I'm having trouble connecting right now. Please try again.";
+      const raw = err?.message ?? 'Unknown error';
+      let msg: string;
+      if (raw.includes('EXPO_PUBLIC_GEMINI_API_KEY')) {
+        msg = 'Add your Gemini API key to .env (EXPO_PUBLIC_GEMINI_API_KEY). Get one free at aistudio.google.com';
+      } else if (__DEV__) {
+        msg = raw; // show actual error so we can debug
+      } else {
+        msg = "I'm having trouble connecting right now. Please try again.";
+      }
       setError(msg);
     } finally {
       setLoading(false);
@@ -157,6 +167,10 @@ export default function TherapistChatScreen() {
   }, [loading, messages, systemPrompt, persistMessage, ttsEnabled, mode, speech]);
 
   const toggleMic = useCallback(() => {
+    if (!speech.sttAvailable) {
+      setError('Voice input requires a dev build — text chat works now.');
+      return;
+    }
     if (speech.state === 'listening') {
       speech.stopListening();
     } else {
@@ -252,7 +266,11 @@ export default function TherapistChatScreen() {
       {mode === 'voice' ? (
         <View style={styles.voiceArea}>
           <Text style={styles.voiceStateText}>
-            {isListening ? 'Listening…' : loading ? `${therapist.name} is thinking…` : `Tap to talk with ${therapist.name}`}
+            {!speech.sttAvailable
+              ? 'Voice input needs a dev build — tap ⌨️ to type'
+              : isListening ? 'Listening…'
+              : loading ? `${therapist.name} is thinking…`
+              : `Tap to talk with ${therapist.name}`}
           </Text>
           <View style={styles.voiceControls}>
             <TouchableOpacity onPress={() => { speech.stopSpeaking?.(); setMode('text'); }} style={styles.voiceControlBtn}>

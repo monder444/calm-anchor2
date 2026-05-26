@@ -2,8 +2,8 @@ import { classifyState } from './stress-engine';
 import type { BiometricSnapshot, StressClassification } from './stress-engine';
 
 const API_KEY = process.env.EXPO_PUBLIC_GEMINI_API_KEY ?? '';
-const MODEL = 'gemini-2.0-flash-lite'; // free tier: 30 req/min, 1500 req/day
-const URL = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent?key=${API_KEY}`;
+const MODEL = 'gemini-1.5-flash'; // stable free tier: 15 req/min, 1500 req/day
+const BASE_URL = 'https://generativelanguage.googleapis.com/v1beta/models';
 
 interface ChatMessage {
   role: 'user' | 'assistant';
@@ -64,13 +64,17 @@ Calibrate carefully: a genuine smile → relaxed 0.8–1.0, fear/tension near 0.
     generationConfig: { maxOutputTokens: 300, temperature: 0.2 },
   };
 
-  const res = await fetch(URL, {
+  const url = `${BASE_URL}/${MODEL}:generateContent?key=${API_KEY}`;
+  const res = await fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   });
 
-  if (!res.ok) throw new Error(`Gemini vision ${res.status}`);
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`Gemini vision ${res.status}: ${errText}`);
+  }
   const json = await res.json();
   const text: string = json.candidates?.[0]?.content?.parts?.[0]?.text ?? '';
   const clean = text.replace(/```(?:json)?\n?/g, '').trim();
@@ -123,7 +127,8 @@ export async function callGemini(systemPrompt: string, messages: ChatMessage[]):
     ],
   };
 
-  const res = await fetch(URL, {
+  const chatUrl = `${BASE_URL}/${MODEL}:generateContent?key=${API_KEY}`;
+  const res = await fetch(chatUrl, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
