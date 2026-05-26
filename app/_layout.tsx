@@ -14,6 +14,7 @@ import {
   PlayfairDisplay_700Bold,
 } from '@expo-google-fonts/playfair-display';
 import * as SplashScreen from 'expo-splash-screen';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AuthProvider, useAuth } from '../hooks/use-auth';
 import { AppStateProvider, useAppState } from '../lib/app-state';
 import '../global.css';
@@ -69,6 +70,7 @@ export default function RootLayout() {
   if (!fontsLoaded && !fontError) return null;
 
   return (
+    <SafeAreaProvider>
     <AuthProvider>
       <AppStateProvider>
         <NavigationGuard />
@@ -88,5 +90,6 @@ export default function RootLayout() {
         </Stack>
       </AppStateProvider>
     </AuthProvider>
+    </SafeAreaProvider>
   );
 }
