@@ -10,6 +10,7 @@ import {
   Sun, Moon, AlertTriangle, Phone, FileText, Lock, Activity,
   CreditCard, Package, Info, X, Fingerprint, Gauge,
   Database, Download, Trash2, Clock, BookOpen, EyeOff, Camera,
+  Crown, Check,
 } from 'lucide-react-native';
 import { useRouter } from 'expo-router';
 import { useAppState } from '../../lib/app-state';
@@ -248,6 +249,106 @@ function ManageDataModal({
   );
 }
 
+// ─── SubscriptionCard ─────────────────────────────────────────────────────────
+
+function SubscriptionCard({
+  plan, onUpgrade, onReturnToFree, styles, c,
+}: {
+  plan: 'free' | 'premium';
+  onUpgrade: () => void;
+  onReturnToFree: () => void;
+  styles: ReturnType<typeof makeStyles>;
+  c: ColorScheme;
+}) {
+  const isPremium = plan === 'premium';
+  return (
+    <View style={[styles.card, { overflow: 'hidden' }]}>
+      {/* Plan header */}
+      <View style={[styles.row, { paddingBottom: 14 }]}>
+        <View style={[styles.rowIconSlot, {
+          backgroundColor: isPremium ? `${c.primary}22` : `${c.muted}`,
+        }]}>
+          {isPremium
+            ? <Crown size={18} color={c.primary} />
+            : <CreditCard size={18} color={c.mutedForeground} />}
+        </View>
+        <View style={styles.rowBody}>
+          <Text style={styles.rowLabel}>Current Plan</Text>
+          <Text style={styles.rowSub}>
+            {isPremium
+              ? 'Premium — full access to all features'
+              : 'Free — core tools always available'}
+          </Text>
+        </View>
+        <View style={[styles.badge, {
+          backgroundColor: isPremium ? `${c.primary}22` : `${c.muted}`,
+        }]}>
+          <Text style={[styles.badgeText, {
+            color: isPremium ? c.primary : c.mutedForeground,
+          }]}>
+            {isPremium ? 'Premium' : 'Free'}
+          </Text>
+        </View>
+      </View>
+
+      {!isPremium && (
+        <>
+          <View style={styles.divider} />
+          {/* What Premium adds */}
+          <View style={{ paddingHorizontal: 16, paddingVertical: 14, gap: 8 }}>
+            <Text style={[styles.rowLabel, { marginBottom: 4 }]}>What Premium unlocks</Text>
+            {[
+              'Full exercise & meditation library',
+              'Unlimited AI therapist chat',
+              'Stress & mood trends over time',
+              'Personalized plans and routines',
+            ].map(f => (
+              <View key={f} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <Check size={12} color={c.primary} />
+                <Text style={[styles.rowSub, { marginTop: 0 }]}>{f}</Text>
+              </View>
+            ))}
+          </View>
+
+          <View style={{ paddingHorizontal: 16, paddingBottom: 14 }}>
+            <TouchableOpacity
+              onPress={onUpgrade}
+              activeOpacity={0.85}
+              style={{
+                height: 46, borderRadius: 14,
+                backgroundColor: c.primary,
+                flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
+              }}
+            >
+              <Crown size={16} color="#fff" />
+              <Text style={{ color: '#fff', fontSize: 14, fontWeight: '700' }}>Upgrade to Premium</Text>
+            </TouchableOpacity>
+          </View>
+        </>
+      )}
+
+      {isPremium && __DEV__ && (
+        <>
+          <View style={styles.divider} />
+          <TouchableOpacity
+            onPress={onReturnToFree}
+            activeOpacity={0.7}
+            style={[styles.row, { paddingTop: 10, paddingBottom: 10 }]}
+          >
+            <View style={[styles.rowIconSlot, { backgroundColor: `${c.destructive}14` }]}>
+              <RotateCcw size={16} color={c.destructive} />
+            </View>
+            <View style={styles.rowBody}>
+              <Text style={[styles.rowLabel, { color: c.destructive }]}>Return to Free (Dev)</Text>
+              <Text style={styles.rowSub}>Resets plan for testing — visible in __DEV__ only</Text>
+            </View>
+          </TouchableOpacity>
+        </>
+      )}
+    </View>
+  );
+}
+
 // ─── Main Screen ──────────────────────────────────────────────────────────────
 
 export default function SettingsScreen() {
@@ -265,6 +366,7 @@ export default function SettingsScreen() {
     pinEnabled, setPinEnabled,
     biometricEnabled, setBiometricEnabled,
     setOnboarded,
+    plan, setPlan,
   } = useAppState();
   const c = useColors();
   const styles = useMemo(() => makeStyles(c), [c]);
@@ -292,8 +394,17 @@ export default function SettingsScreen() {
     ]);
   };
 
-  const handleSubscription = () => {
-    Alert.alert('Manage Subscription', 'Subscription management is coming in a future update. You are currently on the free plan.', [{ text: 'OK' }]);
+  const handleUpgrade = () => router.push('/upgrade' as any);
+
+  const handleReturnToFree = () => {
+    Alert.alert(
+      'Return to Free Plan',
+      'Reset your plan to Free? (Developer mode only)',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Reset to Free', style: 'destructive', onPress: () => setPlan('free') },
+      ],
+    );
   };
 
   const handleReminders = () => {
@@ -369,18 +480,6 @@ export default function SettingsScreen() {
 
             <Divider styles={styles} />
 
-            {/* Subscription */}
-            <NavRow
-              {...rp}
-              icon={<IconBg color={c.secondary}><CreditCard size={18} color={c.secondary} /></IconBg>}
-              label="Manage Subscription"
-              sub="Free plan · Upgrade for premium features"
-              badge="Free"
-              onPress={handleSubscription}
-            />
-
-            <Divider styles={styles} />
-
             {/* Sign Out */}
             <DestructiveRow
               {...rp}
@@ -390,6 +489,22 @@ export default function SettingsScreen() {
               onPress={handleSignOut}
             />
           </View>
+        </Animated.View>
+
+        {/* ── 1b. Manage Subscription ──────────────────────────────────── */}
+        <Animated.View entering={FadeInDown.delay(60).duration(400)}>
+          <SectionHeader
+            label="Manage Subscription"
+            note={plan === 'premium' ? 'You have full access to all features.' : 'Upgrade any time — cancel from here too.'}
+            styles={styles}
+          />
+          <SubscriptionCard
+            plan={plan}
+            onUpgrade={handleUpgrade}
+            onReturnToFree={handleReturnToFree}
+            styles={styles}
+            c={c}
+          />
         </Animated.View>
 
         {/* ── 2. Experience & Notifications ─────────────────────────────── */}
