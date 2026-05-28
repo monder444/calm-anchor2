@@ -82,23 +82,23 @@ function getSuggestions(state: string): { icon: LucideIcon; label: string; desc:
 
 // ─── Helper components ────────────────────────────────────────────────────────
 
-function WellnessCircle({ value, c }: { value: number; c: ColorScheme }) {
-  const size = 72;
-  const r = 26;
+function WellnessCircle({ value, color, c }: { value: number; color: string; c: ColorScheme }) {
+  const size = 80;
+  const r = 30;
   const circ = 2 * Math.PI * r;
   const progress = (value / 100) * circ;
   return (
     <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
       <Svg width={size} height={size} style={{ position: 'absolute', transform: [{ rotate: '-90deg' }] }}>
-        <Circle cx={size / 2} cy={size / 2} r={r} stroke="rgba(255,255,255,0.08)" strokeWidth={4} fill="none" />
+        <Circle cx={size / 2} cy={size / 2} r={r} stroke="rgba(255,255,255,0.08)" strokeWidth={5} fill="none" />
         <Circle
           cx={size / 2} cy={size / 2} r={r}
-          stroke={c.primary} strokeWidth={4} fill="none"
+          stroke={color} strokeWidth={5} fill="none"
           strokeDasharray={`${progress} ${circ}`}
           strokeLinecap="round"
         />
       </Svg>
-      <Text style={{ fontSize: 13, fontWeight: '700', color: c.foreground }}>{value}%</Text>
+      <Text style={{ fontSize: 15, fontWeight: '800', color: color }}>{value}%</Text>
     </View>
   );
 }
@@ -174,7 +174,7 @@ function StateCard({
     >
       {/* Card header row */}
       <View style={styles.stateCardTop}>
-        <Text style={styles.stateCardLabel}>My Status</Text>
+        <Text style={styles.stateCardLabel}>STATUS</Text>
         <TouchableOpacity
           onPress={() => setExpanded(e => !e)}
           style={styles.detailsToggle}
@@ -191,17 +191,14 @@ function StateCard({
       {/* State label row */}
       <View style={styles.stateLabelRow}>
         <View style={{ flex: 1 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 6 }}>
-            <View style={[styles.stateDot, { backgroundColor: stateColor }]} />
-            <Text style={[styles.stateTitle, { color: stateColor }]}>
-              {STATE_LABELS[stateKey as MentalState] ?? 'Balanced'}
-            </Text>
-          </View>
+          <Text style={[styles.stateTitle, { color: stateColor }]}>
+            {STATE_LABELS[stateKey as MentalState] ?? 'Balanced'}
+          </Text>
           <Text style={styles.stateDesc}>
             {currentState?.description ?? "You're in a good place right now. Keep it up."}
           </Text>
         </View>
-        {expanded && <WellnessCircle value={wellness} c={c} />}
+        <WellnessCircle value={wellness} color={stateColor} c={c} />
       </View>
 
       {/* Expanded metrics */}
