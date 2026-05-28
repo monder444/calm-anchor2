@@ -246,20 +246,14 @@ export default function VibeScanCamera({ onDone, onCameraUnavailable, onSessionT
       setTimeout(() => onDone(result), 700);
     } catch (e) {
       clearInterval(progressTimerRef.current!);
-      const msg        = e instanceof Error ? e.message : '';
-      const isNoFace   = msg === 'FACE_NOT_DETECTED';
-      const isNotLive  = msg === 'LIVENESS_FAILED';
+      const msg         = e instanceof Error ? e.message : '';
+      const isNoFace    = msg === 'FACE_NOT_DETECTED';
       const isRateLimit = msg === 'RATE_LIMITED';
 
-      const displayMsg = isNoFace ? 'No face detected'
-        : isNotLive    ? 'Liveness check failed'
-        : 'Scan failed';
+      const displayMsg = isNoFace ? 'No face detected' : 'Scan failed';
 
-      // Error text shown to user — no "tap" instructions since capture is automatic
       const errorMsg = isNoFace
         ? 'No face detected — center your face in the oval.'
-        : isNotLive
-        ? 'Please show your real face, not a photo or screen.'
         : isRateLimit
         ? 'Rate limit reached — retrying in 30 seconds.'
         : 'Scan failed — retrying shortly.';

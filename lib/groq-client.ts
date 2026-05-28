@@ -97,7 +97,6 @@ Does the image contain a human face?
 
 Return a JSON object with exactly these fields:
 faceDetected: boolean
-isLive: true if this is a real live person, false only if you are certain it is a printed photo, phone screen, or 2D reproduction
 fear: number 0.0-1.0 (wide eyes, raised brows indicate fear)
 tension: number 0.0-1.0 (furrowed brow, clenched jaw indicate stress)
 flatAffect: number 0.0-1.0 (blank expression, low energy)
@@ -143,12 +142,8 @@ insight: one warm sentence describing what you observe`;
 
   const clamp = (v: unknown) => Math.max(0, Math.min(1, typeof v === 'number' ? v : 0));
 
-  // Only reject when the model explicitly says no face — all secondary thresholds
-  // (confidence, emotionSum) caused false negatives for calm/neutral expressions
+  // Only reject when the model explicitly says no face
   if (parsed.faceDetected === false) throw new Error('FACE_NOT_DETECTED');
-
-  // Only flag liveness failure when the model is certain it's a 2D reproduction
-  if (parsed.isLive === false) throw new Error('LIVENESS_FAILED');
 
   const snapshot: BiometricSnapshot = {
     fear:       clamp(parsed.fear),
