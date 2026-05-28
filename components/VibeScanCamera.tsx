@@ -16,12 +16,13 @@ import type { ColorScheme } from '../theme/colors';
 
 const OVAL_W = 200;
 const OVAL_H = 268;
-const LOCK_DURATION_MS = 3500;
+const LOCK_DURATION_MS    = 3500;
+const SESSION_TIMEOUT_MS  = 30000; // give up after 30 s of failed attempts
 
 // Auto-scan delays (seconds) depending on error type
 const DELAY_INITIAL  = 3;   // first entry — no error
 const DELAY_FACE     = 4;   // face / liveness issue — brief, user just needs to reposition
-const DELAY_INFRA    = 30;  // rate-limit or connection — wait before retrying Gemini
+const DELAY_INFRA    = 30;  // rate-limit or connection — wait before retrying
 
 const ANALYZE_MESSAGES = [
   'Reading your stress markers…',
@@ -60,11 +61,12 @@ function FaceGuide() {
 export interface VibeScanCameraProps {
   onDone: (result: StressClassification) => void;
   onCameraUnavailable?: () => void;
+  onSessionTimeout?: () => void;
 }
 
 type ScanPhase = 'positioning' | 'locking' | 'analyzing';
 
-export default function VibeScanCamera({ onDone, onCameraUnavailable }: VibeScanCameraProps) {
+export default function VibeScanCamera({ onDone, onCameraUnavailable, onSessionTimeout }: VibeScanCameraProps) {
   const { sensitivity } = useAppState();
   const c = useColors();
   const styles = useMemo(() => makeStyles(c), [c]);
@@ -72,9 +74,10 @@ export default function VibeScanCamera({ onDone, onCameraUnavailable }: VibeScan
   const [permission, requestPermission] = useCameraPermissions();
   const cameraRef = useRef<CameraView>(null);
 
-  const phaseRef        = useRef<'idle' | 'locking' | 'capturing' | 'analyzing'>('idle');
-  const progressTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const phaseRef         = useRef<'idle' | 'locking' | 'capturing' | 'analyzing'>('idle');
+  const progressTimerRef  = useRef<ReturnType<typeof setInterval> | null>(null);
   const countdownTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const sessionTimerRef   = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Keep a live reference to startScan so the interval callback never captures a stale closure
   const startScanRef    = useRef<() => void>(() => {});
 
@@ -108,10 +111,15 @@ export default function VibeScanCamera({ onDone, onCameraUnavailable }: VibeScan
         const res = await requestPermission();
         if (!res.granted) { onCameraUnavailable?.(); return; }
       }
+      // Start the overall session clock — if no successful scan in 30 s, give up
+      sessionTimerRef.current = setTimeout(() => {
+        onSessionTimeout?.();
+      }, SESSION_TIMEOUT_MS);
     })();
     return () => {
       progressTimerRef.current  && clearInterval(progressTimerRef.current);
       countdownTimerRef.current && clearInterval(countdownTimerRef.current);
+      sessionTimerRef.current   && clearTimeout(sessionTimerRef.current);
     };
   }, []);
 
@@ -232,6 +240,7 @@ export default function VibeScanCamera({ onDone, onCameraUnavailable }: VibeScan
       }
 
       clearInterval(progressTimerRef.current!);
+      sessionTimerRef.current && clearTimeout(sessionTimerRef.current);
       setScanProgress(100);
       setAnalyzeMessage('Analysis complete');
       setTimeout(() => onDone(result), 700);

@@ -18,7 +18,7 @@ import {
 } from '../lib/subscription';
 import PaywallModal from '../components/PaywallModal';
 
-type Phase = 'idle' | 'scanning' | 'done';
+type Phase = 'idle' | 'scanning' | 'done' | 'timeout';
 
 export default function VibeScanScreen() {
   const router = useRouter();
@@ -54,6 +54,10 @@ export default function VibeScanScreen() {
     setResult(classification);
     setPhase('done');
     setVibeScanUsage({ count: getUsageToday(vibeScanUsage) + 1, date: todayString() });
+  };
+
+  const handleSessionTimeout = () => {
+    setPhase('timeout');
   };
 
   const stateColor = result ? (STATE_COLORS[result.state] ?? c.primary) : c.primary;
@@ -105,6 +109,7 @@ export default function VibeScanScreen() {
         <View style={styles.cameraContainer}>
           <VibeScanCamera
             onDone={handleScanDone}
+            onSessionTimeout={handleSessionTimeout}
             onCameraUnavailable={() => {
               setCameraError('Camera access denied. Please allow camera in your device settings.');
               setPhase('idle');
@@ -148,6 +153,31 @@ export default function VibeScanScreen() {
                 {`${Math.max(0, DAILY_SCAN_LIMIT - scansToday)} of ${DAILY_SCAN_LIMIT} free scans remaining today`}
               </Text>
             )}
+          </Animated.View>
+        )}
+
+        {phase === 'timeout' && (
+          <Animated.View key="timeout" entering={FadeIn.duration(400)} style={styles.idleWrap}>
+            <View style={styles.idleCircleWrap}>
+              <Animated.View style={[styles.idleRing, { opacity: 0.3 }, ringStyle]} />
+              <View style={styles.idleRing2} />
+              <View style={[styles.idleCircle, { opacity: 0.5 }]}>
+                <Camera size={40} color={c.mutedForeground} />
+              </View>
+            </View>
+            <Text style={styles.idleTitle}>Scan Not Successful</Text>
+            <Text style={styles.idleSubtitle}>
+              We couldn't detect your face clearly within 30 seconds. Make sure your face is well-lit and centered in the oval, then try again.
+            </Text>
+            <TouchableOpacity
+              onPress={() => {
+                setCameraError(null);
+                setPhase('scanning');
+              }}
+              style={styles.primaryBtn}
+            >
+              <Text style={styles.primaryBtnText}>Try Again</Text>
+            </TouchableOpacity>
           </Animated.View>
         )}
 

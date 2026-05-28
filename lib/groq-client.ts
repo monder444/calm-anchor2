@@ -89,24 +89,22 @@ export async function callGroq(systemPrompt: string, messages: ChatMessage[]): P
 export async function analyzeEmotion(imageBase64: string): Promise<StressClassification> {
   if (!GROQ_API_KEY) throw new Error('Missing EXPO_PUBLIC_GROQ_API_KEY');
 
-  const prompt = `You are analyzing a selfie photo for emotional wellness.
+  const prompt = `Analyze this image for emotional wellness.
 
-STEP 1 — Is a human face clearly visible in this image?
-If NO face (ceiling, wall, floor, object, back of head, empty room), return:
-{"faceDetected": false}
+Does the image contain a human face?
+- If there is NO human face at all (ceiling, wall, floor, object, empty room, back of head), set faceDetected to false.
+- If there IS any human face visible, set faceDetected to true and fill every field below.
 
-STEP 2 — If a face IS clearly visible, return all of these fields:
-{
-  "faceDetected": true,
-  "isLive": <true if real live person; false if photo-of-screen, printed picture, or 2D display>,
-  "fear": <0.0-1.0: wide eyes, raised brows, open mouth>,
-  "tension": <0.0-1.0: furrowed brow, clenched jaw, tight lips>,
-  "flatAffect": <0.0-1.0: blank stare, downturned mouth, low energy>,
-  "relaxed": <0.0-1.0: soft eyes, relaxed jaw, natural expression>,
-  "confidence": <0.0-1.0: how clearly you can see the face given lighting>,
-  "wellnessScore": <integer 0-100; use full range: 85-100 relaxed, 68-84 calm, 52-67 tired/tense, 35-51 anxious, 0-34 distressed>,
-  "insight": <one warm sentence about what you observe in this expression>
-}`;
+Return a JSON object with exactly these fields:
+faceDetected: boolean
+isLive: true if this is a real live person, false only if you are certain it is a printed photo, phone screen, or 2D reproduction
+fear: number 0.0-1.0 (wide eyes, raised brows indicate fear)
+tension: number 0.0-1.0 (furrowed brow, clenched jaw indicate stress)
+flatAffect: number 0.0-1.0 (blank expression, low energy)
+relaxed: number 0.0-1.0 (soft eyes, relaxed jaw indicate calm)
+confidence: number 0.0-1.0 (your confidence in the analysis)
+wellnessScore: integer 0-100 (overall wellness: 85+ very relaxed, 68-84 calm, 52-67 slightly tense, 35-51 anxious, below 35 distressed)
+insight: one warm sentence describing what you observe`;
 
   const res = await fetch(GROQ_CHAT_URL, {
     method: 'POST',
@@ -145,14 +143,11 @@ STEP 2 — If a face IS clearly visible, return all of these fields:
 
   const clamp = (v: unknown) => Math.max(0, Math.min(1, typeof v === 'number' ? v : 0));
 
-  if (!parsed.faceDetected || clamp(parsed.confidence) < 0.2) {
-    throw new Error('FACE_NOT_DETECTED');
-  }
+  // Only reject when the model explicitly says no face — all secondary thresholds
+  // (confidence, emotionSum) caused false negatives for calm/neutral expressions
+  if (parsed.faceDetected === false) throw new Error('FACE_NOT_DETECTED');
 
-  const emotionSum = clamp(parsed.fear) + clamp(parsed.tension)
-    + clamp(parsed.flatAffect) + clamp(parsed.relaxed);
-  if (emotionSum < 0.15) throw new Error('FACE_NOT_DETECTED');
-
+  // Only flag liveness failure when the model is certain it's a 2D reproduction
   if (parsed.isLive === false) throw new Error('LIVENESS_FAILED');
 
   const snapshot: BiometricSnapshot = {
