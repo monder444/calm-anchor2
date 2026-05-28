@@ -90,10 +90,20 @@ wellnessScore (use the full 0–100 range):
 
   if (!res.ok) {
     const errText = await res.text();
-    throw new Error(`Gemini vision ${res.status}: ${errText}`);
+    const status = res.status;
+    // 4xx from vision endpoint usually means the image couldn't be processed
+    // (bad format, safety block at request level, etc.) — treat as no face.
+    // 429 / 5xx are infrastructure issues — surface a distinct message.
+    if (status === 429) throw new Error('RATE_LIMITED');
+    if (status >= 500) throw new Error('SERVICE_ERROR');
+    throw new Error('FACE_NOT_DETECTED');
   }
   const json = await res.json();
   const text: string = json.candidates?.[0]?.content?.parts?.[0]?.text ?? '';
+
+  // Empty candidates = safety-blocked or no output — treat as no face
+  if (!text) throw new Error('FACE_NOT_DETECTED');
+
   const clean = text.replace(/```(?:json)?\n?/g, '').trim();
 
   // If Gemini can't see a face it often returns plain text instead of JSON.
@@ -118,7 +128,7 @@ wellnessScore (use the full 0–100 range):
   // faceDetected:true, but the emotion values expose the truth.
   const emotionSum = clamp(parsed.fear) + clamp(parsed.tension)
     + clamp(parsed.flatAffect) + clamp(parsed.relaxed);
-  if (emotionSum < 0.25) {
+  if (emotionSum < 0.15) {
     throw new Error('FACE_NOT_DETECTED');
   }
 

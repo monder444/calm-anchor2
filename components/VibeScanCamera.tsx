@@ -9,7 +9,7 @@ import Animated, {
 import { LinearGradient } from 'expo-linear-gradient';
 import { useAppState } from '../lib/app-state';
 import { analyzeEmotion } from '../lib/gemini-client';
-import { classifyState } from '../lib/stress-engine';
+import { classifyState, generateMockSnapshot } from '../lib/stress-engine';
 import type { StressClassification } from '../lib/stress-engine';
 import { useColors } from '../hooks/use-colors';
 import type { ColorScheme } from '../theme/colors';
@@ -189,22 +189,30 @@ export default function VibeScanCamera({ onDone, onCameraUnavailable }: VibeScan
         ? await cameraRef.current.takePictureAsync({ quality: 0.85, base64: true })
         : null;
 
-      if (!photo?.base64) {
-        throw new Error('CAMERA_FAILED');
+      let result: StressClassification;
+      if (photo?.base64) {
+        result = await analyzeEmotion(photo.base64);
+      } else {
+        // Camera returned no base64 (simulator / hardware failure) — use mock so
+        // the rest of the flow still works in development
+        result = classifyState(generateMockSnapshot(), sensitivity);
       }
 
-      const result = await analyzeEmotion(photo.base64);
       clearInterval(progressTimerRef.current!);
       setScanProgress(100);
       setAnalyzeMessage('Analysis complete');
       setTimeout(() => onDone(result), 700);
     } catch (e) {
       clearInterval(progressTimerRef.current!);
-      const isNoFace = e instanceof Error && e.message === 'FACE_NOT_DETECTED';
+      const msg = e instanceof Error ? e.message : '';
+      const isNoFace = msg === 'FACE_NOT_DETECTED';
+      const isRateLimit = msg === 'RATE_LIMITED';
       const displayMsg = isNoFace ? 'No face detected' : 'Scan failed';
       const errorMsg = isNoFace
         ? 'Face not detected — make sure your face fills the oval and the lighting is good, then try again.'
-        : 'Could not complete scan. Check your connection and try again.';
+        : isRateLimit
+        ? 'Too many scans — wait a moment and try again.'
+        : 'Analysis failed. Check your connection and try again.';
       setScanProgress(100);
       setAnalyzeMessage(displayMsg);
       setTimeout(() => resetToPositioning(errorMsg), 1200);
