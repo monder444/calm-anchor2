@@ -18,9 +18,11 @@ const OVAL_W = 200;
 const OVAL_H = 268;
 const LOCK_DURATION_MS = 3500;
 
-// Seconds shown before auto-scan fires
-const AUTO_SCAN_INITIAL = 3;  // first entry
-const AUTO_SCAN_RETRY   = 4;  // after face-not-detected / liveness error
+// Seconds before auto-scan fires
+const AUTO_SCAN_INITIAL = 3;
+const AUTO_SCAN_RETRY   = 4;
+// Sentinel: error that requires manual tap, no auto-scan
+const MANUAL_ONLY = -1;
 
 const ANALYZE_MESSAGES = [
   'Reading your stress markers…',
@@ -42,7 +44,6 @@ const POSITION_STEPS = [
   'Keep a natural expression and stay still',
 ];
 
-// Faint face silhouette guide
 function FaceGuide() {
   return (
     <Svg width={OVAL_W} height={OVAL_H} style={StyleSheet.absoluteFill}>
@@ -84,7 +85,6 @@ export default function VibeScanCamera({ onDone, onCameraUnavailable }: VibeScan
   const [analyzeMessage, setAnalyzeMessage] = useState(ANALYZE_MESSAGES[0]);
   const [countdown, setCountdown] = useState(AUTO_SCAN_INITIAL);
 
-  // Scan line animation
   const scanY = useSharedValue(-OVAL_H / 2);
   useEffect(() => {
     scanY.value = withRepeat(
@@ -94,11 +94,10 @@ export default function VibeScanCamera({ onDone, onCameraUnavailable }: VibeScan
   }, []);
   const scanLineStyle = useAnimatedStyle(() => ({ transform: [{ translateY: scanY.value }] }));
 
-  // Oval border pulse (locking phase)
   const ovalOpacity = useSharedValue(1);
   const ovalStyle = useAnimatedStyle(() => ({ opacity: ovalOpacity.value }));
 
-  // ─── Camera permission ──────────────────────────────────────────────────────
+  // ─── Permissions ───────────────────────────────────────────────────────────
 
   useEffect(() => {
     (async () => {
@@ -114,11 +113,24 @@ export default function VibeScanCamera({ onDone, onCameraUnavailable }: VibeScan
   }, []);
 
   // ─── Auto-scan countdown ────────────────────────────────────────────────────
-  // Starts automatically when entering positioning phase. Fires startScan() when
-  // it reaches 0. User can also tap "Scan now" to skip the remaining wait.
+  // Fires when scanPhase enters 'positioning'. Infrastructure errors (rate limit,
+  // connection) set MANUAL_ONLY so the user must tap — face/liveness errors
+  // auto-retry after a longer delay.
 
   useEffect(() => {
     if (scanPhase !== 'positioning') return;
+
+    // Infrastructure errors require manual tap — don't loop on rate limits
+    const isInfraError = !!(faceError && (
+      faceError.startsWith('Too many scans') ||
+      faceError.startsWith('Analysis failed') ||
+      faceError.startsWith('Could not')
+    ));
+
+    if (isInfraError) {
+      setCountdown(MANUAL_ONLY);
+      return;
+    }
 
     const start = faceError ? AUTO_SCAN_RETRY : AUTO_SCAN_INITIAL;
     setCountdown(start);
@@ -137,13 +149,10 @@ export default function VibeScanCamera({ onDone, onCameraUnavailable }: VibeScan
     return () => {
       countdownTimerRef.current && clearInterval(countdownTimerRef.current);
     };
-  }, [scanPhase]); // re-run each time we enter positioning (incl. after error reset)
+  }, [scanPhase]); // runs each time we (re-)enter positioning
 
-  // Trigger scan when countdown hits 0 while still in positioning phase
   useEffect(() => {
-    if (countdown === 0 && scanPhase === 'positioning') {
-      startScan();
-    }
+    if (countdown === 0 && scanPhase === 'positioning') startScan();
   }, [countdown, scanPhase]);
 
   // ─── Handlers ──────────────────────────────────────────────────────────────
@@ -162,13 +171,12 @@ export default function VibeScanCamera({ onDone, onCameraUnavailable }: VibeScan
     progressTimerRef.current && clearInterval(progressTimerRef.current);
     countdownTimerRef.current && clearInterval(countdownTimerRef.current);
     phaseRef.current = 'idle';
-    setScanPhase('positioning');
     setAnalyzing(false);
     setLockPct(0);
     setGuideIdx(0);
     setScanProgress(0);
     setFaceError(errorMsg);
-    // countdown useEffect will restart automatically because scanPhase changed
+    setScanPhase('positioning'); // triggers countdown useEffect
   };
 
   // ─── Lock sequence ──────────────────────────────────────────────────────────
@@ -189,7 +197,6 @@ export default function VibeScanCamera({ onDone, onCameraUnavailable }: VibeScan
           withTiming(1, { duration: 180 }),
         );
       }
-
       if (pct >= 100) {
         clearInterval(progressTimerRef.current!);
         captureAndAnalyze();
@@ -203,6 +210,7 @@ export default function VibeScanCamera({ onDone, onCameraUnavailable }: VibeScan
     if (phaseRef.current !== 'locking') return;
     phaseRef.current = 'capturing';
     setAnalyzing(true);
+    setScanPhase('analyzing');
     setScanProgress(0);
     setAnalyzeMessage(ANALYZE_MESSAGES[0]);
 
@@ -228,7 +236,6 @@ export default function VibeScanCamera({ onDone, onCameraUnavailable }: VibeScan
       if (photo?.base64) {
         result = await analyzeEmotion(photo.base64);
       } else {
-        // Camera returned no base64 (simulator / hardware error) — use mock
         result = classifyState(generateMockSnapshot(), sensitivity);
       }
 
@@ -239,8 +246,8 @@ export default function VibeScanCamera({ onDone, onCameraUnavailable }: VibeScan
     } catch (e) {
       clearInterval(progressTimerRef.current!);
       const msg = e instanceof Error ? e.message : '';
-      const isNoFace  = msg === 'FACE_NOT_DETECTED';
-      const isNotLive = msg === 'LIVENESS_FAILED';
+      const isNoFace   = msg === 'FACE_NOT_DETECTED';
+      const isNotLive  = msg === 'LIVENESS_FAILED';
       const isRateLimit = msg === 'RATE_LIMITED';
 
       const displayMsg = isNoFace ? 'No face detected'
@@ -252,8 +259,8 @@ export default function VibeScanCamera({ onDone, onCameraUnavailable }: VibeScan
         : isNotLive
         ? 'Please use your real face — a photo or screen was detected instead.'
         : isRateLimit
-        ? 'Too many scans — wait a moment and try again.'
-        : 'Analysis failed. Check your connection and try again.';
+        ? 'Too many scans — wait a moment and tap Scan now when ready.'
+        : 'Analysis failed. Check your connection and tap Scan now to retry.';
 
       setScanProgress(100);
       setAnalyzeMessage(displayMsg);
@@ -261,50 +268,28 @@ export default function VibeScanCamera({ onDone, onCameraUnavailable }: VibeScan
     }
   };
 
-  // ─── Oval border colour ─────────────────────────────────────────────────────
+  // ─── Derived display values ─────────────────────────────────────────────────
 
-  const ovalBorderColor = scanPhase === 'positioning'
+  const ovalBorderColor = (scanPhase === 'positioning' || scanPhase === 'analyzing')
     ? 'rgba(139,92,246,0.55)'
     : lockPct < 30 ? 'rgba(139,92,246,0.7)'
     : lockPct < 60 ? '#fb923c'
     : lockPct < 90 ? '#facc15'
     : '#4ade80';
 
-  // ─── Render: analysis overlay ───────────────────────────────────────────────
+  const countdownLabel = countdown === MANUAL_ONLY ? null
+    : countdown > 0 ? `Scanning in ${countdown}…`
+    : 'Starting scan…';
 
-  if (analyzing) {
-    return (
-      <View style={styles.container}>
-        <CameraView ref={cameraRef} style={StyleSheet.absoluteFill} facing="front" />
-        <View style={styles.analyzeOverlay}>
-          <View style={styles.ovalWrap}>
-            <View style={[styles.oval, { borderColor: 'rgba(139,92,246,0.9)', borderStyle: 'solid' }]}>
-              <Animated.View style={[styles.scanLine, scanLineStyle]} />
-            </View>
-          </View>
-          <View style={styles.analyzeBottom}>
-            <Text style={styles.analyzeMsg}>{analyzeMessage}</Text>
-            <View style={styles.progressTrack}>
-              <LinearGradient
-                colors={['#8b5cf6', '#9d4edd', '#a78bfa']}
-                start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
-                style={[styles.progressFill, { width: `${scanProgress}%` as any }]}
-              />
-            </View>
-            <Text style={styles.progressPct}>{scanProgress}%</Text>
-          </View>
-        </View>
-      </View>
-    );
-  }
-
-  // ─── Render: positioning + locking ─────────────────────────────────────────
+  // ─── Render ─────────────────────────────────────────────────────────────────
+  // Single unified tree — the oval overlay is ALWAYS rendered so its flex layout
+  // never jumps. The analyze overlay is an additional absolute layer on top.
 
   return (
     <View style={styles.container}>
       <CameraView ref={cameraRef} style={StyleSheet.absoluteFill} facing="front" />
 
-      {/* Dimmed surround with oval cutout */}
+      {/* Dimmed surround with oval cutout — always present, position never changes */}
       <View style={StyleSheet.absoluteFill}>
         <View style={[styles.dim, { flex: 1 }]} />
         <View style={styles.ovalRow}>
@@ -328,46 +313,74 @@ export default function VibeScanCamera({ onDone, onCameraUnavailable }: VibeScan
         <View style={[styles.dim, { flex: 1 }]} />
       </View>
 
-      {/* Top — instructions */}
-      <View style={styles.instructions}>
-        {scanPhase === 'positioning' ? (
-          <>
-            <Text style={styles.instrTitle}>Position Your Face</Text>
-            {POSITION_STEPS.map((step, i) => (
-              <View key={i} style={styles.stepRow}>
-                <Text style={styles.stepNum}>{i + 1}</Text>
-                <Text style={styles.stepText}>{step}</Text>
-              </View>
-            ))}
-          </>
-        ) : (
-          <>
-            <Text style={styles.instrTitle}>{GUIDE_MESSAGES[guideIdx]}</Text>
-            <Text style={styles.instrSub}>Keep your face inside the oval</Text>
-          </>
-        )}
-      </View>
+      {/* Analyze overlay — layered on top during analysis, doesn't affect oval position */}
+      {analyzing && (
+        <View style={styles.analyzeOverlay}>
+          <View style={styles.ovalWrap}>
+            <View style={[styles.oval, { borderColor: 'rgba(139,92,246,0.9)', borderStyle: 'solid' }]}>
+              <Animated.View style={[styles.scanLine, scanLineStyle]} />
+            </View>
+          </View>
+          <View style={styles.analyzeBottom}>
+            <Text style={styles.analyzeMsg}>{analyzeMessage}</Text>
+            <View style={styles.progressTrack}>
+              <LinearGradient
+                colors={['#8b5cf6', '#9d4edd', '#a78bfa']}
+                start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
+                style={[styles.progressFill, { width: `${scanProgress}%` as any }]}
+              />
+            </View>
+            <Text style={styles.progressPct}>{scanProgress}%</Text>
+          </View>
+        </View>
+      )}
 
-      {/* Bottom — auto-scan countdown (positioning) or status pill (locking) */}
-      {scanPhase === 'positioning' ? (
-        <View style={styles.autoScanWrap}>
-          {faceError ? (
-            <Text style={styles.faceErrorText}>{faceError}</Text>
-          ) : null}
-          <Text style={styles.countdownText}>
-            {countdown > 0 ? `Scanning in ${countdown}…` : 'Starting scan…'}
-          </Text>
-          <TouchableOpacity onPress={startScan} activeOpacity={0.7}>
-            <Text style={styles.scanNowText}>Scan now</Text>
-          </TouchableOpacity>
+      {/* Top instructions — hidden during analysis */}
+      {!analyzing && (
+        <View style={styles.instructions}>
+          {scanPhase === 'positioning' ? (
+            <>
+              <Text style={styles.instrTitle}>Position Your Face</Text>
+              {POSITION_STEPS.map((step, i) => (
+                <View key={i} style={styles.stepRow}>
+                  <Text style={styles.stepNum}>{i + 1}</Text>
+                  <Text style={styles.stepText}>{step}</Text>
+                </View>
+              ))}
+            </>
+          ) : (
+            <>
+              <Text style={styles.instrTitle}>{GUIDE_MESSAGES[guideIdx]}</Text>
+              <Text style={styles.instrSub}>Keep your face inside the oval</Text>
+            </>
+          )}
         </View>
-      ) : (
-        <View style={styles.statusPill}>
-          <View style={[styles.statusDot, { backgroundColor: lockPct >= 90 ? '#4ade80' : lockPct >= 40 ? '#facc15' : '#a78bfa' }]} />
-          <Text style={styles.statusText}>
-            {lockPct >= 100 ? 'Captured' : lockPct >= 40 ? `Locking… ${lockPct}%` : 'Scanning…'}
-          </Text>
-        </View>
+      )}
+
+      {/* Bottom — countdown / status — hidden during analysis */}
+      {!analyzing && (
+        scanPhase === 'positioning' ? (
+          <View style={styles.autoScanWrap}>
+            {faceError ? (
+              <Text style={styles.faceErrorText}>{faceError}</Text>
+            ) : null}
+            {countdownLabel ? (
+              <Text style={styles.countdownText}>{countdownLabel}</Text>
+            ) : null}
+            <TouchableOpacity onPress={startScan} activeOpacity={0.7}>
+              <Text style={styles.scanNowText}>
+                {countdown === MANUAL_ONLY ? 'Tap to scan now' : 'Scan now'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        ) : (
+          <View style={styles.statusPill}>
+            <View style={[styles.statusDot, { backgroundColor: lockPct >= 90 ? '#4ade80' : lockPct >= 40 ? '#facc15' : '#a78bfa' }]} />
+            <Text style={styles.statusText}>
+              {lockPct >= 100 ? 'Captured' : lockPct >= 40 ? `Locking… ${lockPct}%` : 'Scanning…'}
+            </Text>
+          </View>
+        )
       )}
     </View>
   );
@@ -442,10 +455,9 @@ function makeStyles(c: ColorScheme) {
       textShadowColor: 'rgba(0,0,0,0.8)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 4,
     },
 
-    // Analysis overlay
     analyzeOverlay: {
       position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
-      backgroundColor: 'rgba(0,0,0,0.75)',
+      backgroundColor: 'rgba(0,0,0,0.88)',
       alignItems: 'center', justifyContent: 'center',
     },
     ovalWrap: { marginBottom: 32 },
