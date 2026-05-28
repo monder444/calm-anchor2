@@ -287,7 +287,7 @@ export default function VibeScanCamera({ onDone, onCameraUnavailable, onSessionT
         <View style={[styles.dim, { flex: 1 }]} />
         <View style={styles.ovalRow}>
           <View style={[styles.dim, { flex: 1 }]} />
-          <View style={{ width: OVAL_W }}>
+          <View style={{ width: OVAL_W, height: OVAL_H, backgroundColor: 'rgba(0,0,0,0.55)' }}>
             <Animated.View style={[styles.oval, { borderColor: ovalBorderColor, borderStyle: 'solid' }, ovalStyle]}>
               {/* Face guide — positioning only */}
               {scanPhase === 'positioning' && <FaceGuide />}
