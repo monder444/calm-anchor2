@@ -48,6 +48,7 @@ If you do NOT see a clear human face (e.g. ceiling, wall, floor, object, back of
 STEP 2 — Only if a human face IS clearly visible, return this full JSON:
 {
   "faceDetected": true,
+  "isLive": <true if this appears to be a live person, false if you detect signs of a photo-of-a-photo: screen pixels/glare, printed paper texture, moiré patterns, flat 2D lighting, or a phone/tablet screen showing a face>,
   "fear": <0.0–1.0, signs of fear/panic: wide eyes, raised brows, open mouth>,
   "tension": <0.0–1.0, stress/worry: furrowed brow, clenched jaw, tight lips>,
   "flatAffect": <0.0–1.0, emotional flatness: blank stare, downturned mouth, low energy>,
@@ -123,13 +124,16 @@ wellnessScore (use the full 0–100 range):
     throw new Error('FACE_NOT_DETECTED');
   }
 
-  // Guard 3: emotion-sum heuristic — a real face always produces at least some signal.
-  // When all scores are near zero (ceiling, wall, object) Gemini may still hallucinate
-  // faceDetected:true, but the emotion values expose the truth.
+  // Guard 3: emotion-sum heuristic — a real face always produces at least some signal
   const emotionSum = clamp(parsed.fear) + clamp(parsed.tension)
     + clamp(parsed.flatAffect) + clamp(parsed.relaxed);
   if (emotionSum < 0.15) {
     throw new Error('FACE_NOT_DETECTED');
+  }
+
+  // Guard 4: passive liveness — reject if signs of photo/screen detected
+  if (parsed.isLive === false) {
+    throw new Error('LIVENESS_FAILED');
   }
 
   const snapshot: BiometricSnapshot = {
