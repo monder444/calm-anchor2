@@ -1,8 +1,10 @@
 import { classifyState } from './stress-engine';
 import type { BiometricSnapshot, StressClassification } from './stress-engine';
+// Groq used as fallback when Gemini is rate-limited or unavailable
+import { analyzeEmotion as analyzeEmotionGroq } from './groq-client';
 
 const API_KEY = process.env.EXPO_PUBLIC_GEMINI_API_KEY ?? '';
-const MODEL = 'gemini-2.0-flash'; // stable free tier: 15 req/min, 1500 req/day
+const MODEL = 'gemini-2.5-flash'; // same model as Lovable implementation
 const BASE_URL = 'https://generativelanguage.googleapis.com/v1beta/models';
 
 interface ChatMessage {
@@ -34,43 +36,38 @@ function normalizeForGemini(messages: ChatMessage[]) {
   return result;
 }
 
-// Analyze a face image and return an emotional wellness classification.
-// Uses Gemini Vision — image stays on device, only the AI result is used.
+// Face emotion analysis — mirrors the Lovable implementation:
+// Gemini 2.5 Flash evaluates the same facial markers (eye openness, brow/jaw
+// tension, mouth position) that the Lovable edge function used.
+// Groq Llama-4-Scout is used automatically as fallback when Gemini is
+// rate-limited or unavailable.
 export async function analyzeEmotion(imageBase64: string): Promise<StressClassification> {
-  if (!API_KEY) throw new Error('Missing EXPO_PUBLIC_GEMINI_API_KEY');
+  // No Gemini key — go straight to Groq
+  if (!API_KEY) return analyzeEmotionGroq(imageBase64);
 
-  const prompt = `Look at this image.
+  const prompt = `You are analyzing a facial image for emotional wellness indicators.
 
-STEP 1 — Face presence check (do this first, before anything else):
-If you do NOT see a clear human face (e.g. ceiling, wall, floor, object, back of head, blurry image, no person present, face too small or mostly obscured), return ONLY this exact JSON and nothing else:
-{"faceDetected": false}
+Evaluate these specific facial markers — the same ones used in clinical emotion assessment:
+- Eye openness and wideness (wider eyes suggest fear or high arousal)
+- Brow furrowing and tension (furrowed brows suggest stress or worry)
+- Jaw muscle tension and clenching
+- Mouth position (drooping corners suggest low mood; tight/pressed lips suggest tension; relaxed or slight smile suggests calm)
+- Overall facial muscle tension vs relaxation
+- Skin tone cues (pallor or flushing from distress)
 
-STEP 2 — Only if a human face IS clearly visible, return this full JSON:
+If no human face is visible in the image (ceiling, wall, floor, object, back of head, empty room), return only:
+{"faceDetected":false}
+
+If a face is visible, return this JSON (no markdown, no extra text):
 {
   "faceDetected": true,
-  "isLive": <true if this appears to be a live person, false if you detect signs of a photo-of-a-photo: screen pixels/glare, printed paper texture, moiré patterns, flat 2D lighting, or a phone/tablet screen showing a face>,
-  "fear": <0.0–1.0, signs of fear/panic: wide eyes, raised brows, open mouth>,
-  "tension": <0.0–1.0, stress/worry: furrowed brow, clenched jaw, tight lips>,
-  "flatAffect": <0.0–1.0, emotional flatness: blank stare, downturned mouth, low energy>,
-  "relaxed": <0.0–1.0, calm/ease: soft eyes, relaxed jaw, natural or happy expression>,
-  "confidence": <0.0–1.0, how confident you are in your analysis given lighting and face visibility>,
-  "wellnessScore": <integer 0–100, overall emotional wellness>,
-  "insight": <one warm sentence about what you notice in this expression>
-}
-
-Emotion calibration (STEP 2 only):
-- Genuine smile → relaxed 0.8–1.0, fear/tension near 0
-- Calm neutral → relaxed 0.5–0.7, tension 0.1–0.2
-- Tired or flat → flatAffect 0.4–0.6, relaxed 0.2–0.4
-- Worried/tense → tension 0.35–0.6, fear 0.1–0.3
-- Fearful/panicked → fear 0.6–1.0, tension 0.5–0.8
-
-wellnessScore (use the full 0–100 range):
-- 85–100: relaxed, soft expression
-- 68–84: calm neutral
-- 52–67: mildly tired or slightly tense
-- 35–51: clearly anxious or stressed
-- 0–34: acute distress or panic`;
+  "fear": <0.0–1.0, based on eye wideness, raised brows, open mouth>,
+  "tension": <0.0–1.0, based on brow furrow, jaw clench, tight lips>,
+  "flatAffect": <0.0–1.0, based on blank stare, drooping mouth corners, low energy>,
+  "relaxed": <0.0–1.0, based on soft eyes, relaxed jaw, natural or positive expression>,
+  "wellnessScore": <integer 0–100: 85-100 relaxed, 68-84 calm, 52-67 tired/tense, 35-51 anxious, 0-34 distressed>,
+  "insight": <one warm empathetic sentence about the expression you observe>
+}`;
 
   const body = {
     contents: [{
@@ -79,7 +76,7 @@ wellnessScore (use the full 0–100 range):
         { text: prompt },
       ],
     }],
-    generationConfig: { maxOutputTokens: 300, temperature: 0.2 },
+    generationConfig: { maxOutputTokens: 400, temperature: 0.1 },
   };
 
   const url = `${BASE_URL}/${MODEL}:generateContent?key=${API_KEY}`;
@@ -90,65 +87,44 @@ wellnessScore (use the full 0–100 range):
   });
 
   if (!res.ok) {
-    const errText = await res.text();
-    const status = res.status;
-    // 4xx from vision endpoint usually means the image couldn't be processed
-    // (bad format, safety block at request level, etc.) — treat as no face.
-    // 429 / 5xx are infrastructure issues — surface a distinct message.
-    if (status === 429) throw new Error('RATE_LIMITED');
-    if (status >= 500) throw new Error('SERVICE_ERROR');
-    throw new Error('FACE_NOT_DETECTED');
+    // Infrastructure failures → try Groq fallback
+    return analyzeEmotionGroq(imageBase64);
   }
+
   const json = await res.json();
   const text: string = json.candidates?.[0]?.content?.parts?.[0]?.text ?? '';
 
-  // Empty candidates = safety-blocked or no output — treat as no face
-  if (!text) throw new Error('FACE_NOT_DETECTED');
+  // Empty response (safety block, no output) → try Groq
+  if (!text) return analyzeEmotionGroq(imageBase64);
 
   const clean = text.replace(/```(?:json)?\n?/g, '').trim();
 
-  // If Gemini can't see a face it often returns plain text instead of JSON.
-  // A SyntaxError here means no valid face response — treat as no face detected.
   let parsed: Record<string, unknown>;
   try {
     parsed = JSON.parse(clean);
   } catch {
-    throw new Error('FACE_NOT_DETECTED');
+    // Non-JSON response (plain text like "I don't see a face") → try Groq
+    return analyzeEmotionGroq(imageBase64);
   }
+
+  // Only reject when the model explicitly says no face
+  if (parsed.faceDetected === false) throw new Error('FACE_NOT_DETECTED');
 
   const clamp = (v: unknown) => Math.max(0, Math.min(1, typeof v === 'number' ? v : 0));
 
-  // Guard 1: explicit field — !truthy catches false/null/undefined/missing
-  // Guard 2: confidence threshold — Gemini reports low confidence when it can't see a face
-  if (!parsed.faceDetected || clamp(parsed.confidence) < 0.2) {
-    throw new Error('FACE_NOT_DETECTED');
-  }
-
-  // Guard 3: emotion-sum heuristic — a real face always produces at least some signal
-  const emotionSum = clamp(parsed.fear) + clamp(parsed.tension)
-    + clamp(parsed.flatAffect) + clamp(parsed.relaxed);
-  if (emotionSum < 0.15) {
-    throw new Error('FACE_NOT_DETECTED');
-  }
-
-  // Guard 4: passive liveness — reject if signs of photo/screen detected
-  if (parsed.isLive === false) {
-    throw new Error('LIVENESS_FAILED');
-  }
-
   const snapshot: BiometricSnapshot = {
-    fear: clamp(parsed.fear),
-    tension: clamp(parsed.tension),
+    fear:       clamp(parsed.fear),
+    tension:    clamp(parsed.tension),
     flatAffect: clamp(parsed.flatAffect),
-    relaxed: clamp(parsed.relaxed),
-    confidence: clamp(parsed.confidence),
+    relaxed:    clamp(parsed.relaxed),
+    confidence: 1, // we trust the model's faceDetected field rather than a separate confidence score
   };
 
-  const geminiWellness = typeof parsed.wellnessScore === 'number'
+  const wellness = typeof parsed.wellnessScore === 'number'
     ? Math.max(0, Math.min(100, Math.round(parsed.wellnessScore)))
     : undefined;
 
-  const base = classifyState(snapshot, 3, geminiWellness);
+  const base = classifyState(snapshot, 3, wellness);
   return {
     ...base,
     description: typeof parsed.insight === 'string' && parsed.insight.length > 5
