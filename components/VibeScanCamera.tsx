@@ -176,6 +176,7 @@ export default function VibeScanCamera({ onDone, onCameraUnavailable }: VibeScan
     setGuideIdx(0);
     setScanProgress(0);
     setFaceError(errorMsg);
+    setCountdown(MANUAL_ONLY); // clear stale countdown=0 before scanPhase triggers the effect
     setScanPhase('positioning'); // triggers countdown useEffect
   };
 
