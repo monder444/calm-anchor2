@@ -8,7 +8,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useAppState } from '../lib/app-state';
-import { analyzeEmotion } from '../lib/gemini-client';
+import { analyzeEmotion } from '../lib/groq-client';
 import { classifyState, generateMockSnapshot } from '../lib/stress-engine';
 import type { StressClassification } from '../lib/stress-engine';
 import { useColors } from '../hooks/use-colors';
