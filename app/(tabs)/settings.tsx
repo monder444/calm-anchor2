@@ -19,6 +19,7 @@ import { useColors } from '../../hooks/use-colors';
 import type { ColorScheme } from '../../theme/colors';
 import { AmbientOrbs } from '../../components/ui/AmbientOrbs';
 import { clearPin } from '../../lib/local-auth';
+import { PREMIUM_PRICE } from '../../lib/subscription';
 
 const APP_VERSION = '1.0.0';
 const BUILD_NUMBER = '100';
@@ -276,9 +277,14 @@ function SubscriptionCard({
           <Text style={styles.rowLabel}>Current Plan</Text>
           <Text style={styles.rowSub}>
             {isPremium
-              ? 'Premium — full access to all features'
+              ? `Premium — full access to all features`
               : 'Free — core tools always available'}
           </Text>
+          {isPremium && (
+            <Text style={[styles.rowSub, { color: c.primary, fontWeight: '600', marginTop: 2 }]}>
+              {PREMIUM_PRICE}
+            </Text>
+          )}
         </View>
         <View style={[styles.badge, {
           backgroundColor: isPremium ? `${c.primary}22` : `${c.muted}`,
@@ -310,7 +316,15 @@ function SubscriptionCard({
             ))}
           </View>
 
-          <View style={{ paddingHorizontal: 16, paddingBottom: 14 }}>
+          <View style={{ paddingHorizontal: 16, paddingBottom: 14, gap: 10 }}>
+            <View style={{
+              backgroundColor: `${c.primary}14`,
+              borderRadius: 10, paddingVertical: 8, paddingHorizontal: 12,
+              flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+            }}>
+              <Text style={{ color: c.primary, fontSize: 18, fontWeight: '800' }}>{PREMIUM_PRICE}</Text>
+              <Text style={{ color: c.mutedForeground, fontSize: 12 }}>billed monthly · cancel any time</Text>
+            </View>
             <TouchableOpacity
               onPress={onUpgrade}
               activeOpacity={0.85}
@@ -366,6 +380,7 @@ export default function SettingsScreen() {
     pinEnabled, setPinEnabled,
     biometricEnabled, setBiometricEnabled,
     setOnboarded,
+    resetUserState,
     plan, setPlan,
   } = useAppState();
   const c = useColors();
@@ -390,7 +405,7 @@ export default function SettingsScreen() {
   const handleSignOut = () => {
     Alert.alert('Sign Out', 'You will be taken back to the login screen.', [
       { text: 'Cancel', style: 'cancel' },
-      { text: 'Sign Out', style: 'destructive', onPress: async () => { await signOut(); } },
+      { text: 'Sign Out', style: 'destructive', onPress: async () => { resetUserState(); await signOut(); } },
     ]);
   };
 
@@ -453,7 +468,7 @@ export default function SettingsScreen() {
         onClose={() => setShowDataModal(false)}
         styles={styles}
         c={c}
-        onSignOut={async () => { await signOut(); }}
+        onSignOut={async () => { resetUserState(); await signOut(); }}
       />
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>

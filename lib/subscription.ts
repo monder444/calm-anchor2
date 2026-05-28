@@ -15,6 +15,8 @@ export const FREE_MEDITATION_IDS: readonly string[] = [
 export const DAILY_SCAN_LIMIT = 2;   // VibeScan scans per day (free tier)
 export const DAILY_MSG_LIMIT = 10;   // AI therapist messages per day (free tier)
 
+export const PREMIUM_PRICE = '€4.99 / month';
+
 /** Returns today as 'YYYY-MM-DD' for daily usage tracking. */
 export function todayString(): string {
   return new Date().toISOString().slice(0, 10);

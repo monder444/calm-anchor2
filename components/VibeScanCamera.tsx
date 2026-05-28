@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect, useMemo } from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
+import { Svg, Ellipse, Path, G } from 'react-native-svg';
 import Animated, {
   useSharedValue, withTiming, withRepeat, useAnimatedStyle,
   Easing, withSequence,
@@ -8,7 +9,7 @@ import Animated, {
 import { LinearGradient } from 'expo-linear-gradient';
 import { useAppState } from '../lib/app-state';
 import { analyzeEmotion } from '../lib/gemini-client';
-import { generateMockSnapshot, classifyState } from '../lib/stress-engine';
+import { classifyState } from '../lib/stress-engine';
 import type { StressClassification } from '../lib/stress-engine';
 import { useColors } from '../hooks/use-colors';
 import type { ColorScheme } from '../theme/colors';
@@ -16,7 +17,6 @@ import type { ColorScheme } from '../theme/colors';
 const OVAL_W = 200;
 const OVAL_H = 268;
 
-// Countdown before capture starts (seconds the user sees the oval)
 const LOCK_DURATION_MS = 3500;
 
 const ANALYZE_MESSAGES = [
@@ -28,15 +28,41 @@ const ANALYZE_MESSAGES = [
 ];
 
 const GUIDE_MESSAGES = [
-  'Center your face in the oval',
   'Hold still — locking on…',
-  'Almost there…',
+  'Stay still — almost there…',
+  'Capturing…',
 ];
+
+const POSITION_STEPS = [
+  'Good lighting — face the camera directly',
+  'Center your face inside the oval',
+  'Keep a natural expression and stay still',
+];
+
+// Faint face silhouette guide so user knows where to align their face
+function FaceGuide() {
+  return (
+    <Svg width={OVAL_W} height={OVAL_H} style={StyleSheet.absoluteFill}>
+      <G opacity={0.22}>
+        {/* Left eye */}
+        <Ellipse cx="72" cy="108" rx="20" ry="13" stroke="white" strokeWidth="1.5" fill="none" />
+        {/* Right eye */}
+        <Ellipse cx="128" cy="108" rx="20" ry="13" stroke="white" strokeWidth="1.5" fill="none" />
+        {/* Nose bridge */}
+        <Path d="M 100 128 L 94 155 Q 100 162 106 155 L 100 128" stroke="white" strokeWidth="1.5" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+        {/* Mouth */}
+        <Path d="M 78 178 Q 100 193 122 178" stroke="white" strokeWidth="1.5" fill="none" strokeLinecap="round" />
+      </G>
+    </Svg>
+  );
+}
 
 export interface VibeScanCameraProps {
   onDone: (result: StressClassification) => void;
   onCameraUnavailable?: () => void;
 }
+
+type ScanPhase = 'positioning' | 'locking' | 'analyzing';
 
 export default function VibeScanCamera({ onDone, onCameraUnavailable }: VibeScanCameraProps) {
   const { sensitivity } = useAppState();
@@ -46,14 +72,15 @@ export default function VibeScanCamera({ onDone, onCameraUnavailable }: VibeScan
   const [permission, requestPermission] = useCameraPermissions();
   const cameraRef = useRef<CameraView>(null);
 
-  const phaseRef = useRef<'locking' | 'capturing' | 'analyzing'>('locking');
+  // 'idle' = before user taps Start; 'locking' = countdown; 'capturing'/'analyzing' = Gemini call
+  const phaseRef = useRef<'idle' | 'locking' | 'capturing' | 'analyzing'>('idle');
   const progressTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const lockTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Render state
+  const [scanPhase, setScanPhase] = useState<ScanPhase>('positioning');
+  const [faceError, setFaceError] = useState<string | null>(null);
   const [analyzing, setAnalyzing] = useState(false);
-  const [lockPct, setLockPct] = useState(0);       // 0–100 drives the green lock bar
-  const [guideIdx, setGuideIdx] = useState(0);     // which hint message to show
+  const [lockPct, setLockPct] = useState(0);
+  const [guideIdx, setGuideIdx] = useState(0);
   const [scanProgress, setScanProgress] = useState(0);
   const [analyzeMessage, setAnalyzeMessage] = useState(ANALYZE_MESSAGES[0]);
 
@@ -79,32 +106,48 @@ export default function VibeScanCamera({ onDone, onCameraUnavailable }: VibeScan
         const res = await requestPermission();
         if (!res.granted) { onCameraUnavailable?.(); return; }
       }
-      startLockSequence();
+      // Camera ready — wait for user to tap Start Scan
     })();
 
     return () => {
-      lockTimerRef.current && clearTimeout(lockTimerRef.current);
       progressTimerRef.current && clearInterval(progressTimerRef.current);
     };
   }, []);
 
+  // ─── Handlers ──────────────────────────────────────────────────────────────
+
+  const startScan = () => {
+    setFaceError(null);
+    setLockPct(0);
+    setGuideIdx(0);
+    phaseRef.current = 'locking';
+    setScanPhase('locking');
+    startLockSequence();
+  };
+
+  const resetToPositioning = (errorMsg: string) => {
+    progressTimerRef.current && clearInterval(progressTimerRef.current);
+    phaseRef.current = 'idle';
+    setScanPhase('positioning');
+    setAnalyzing(false);
+    setLockPct(0);
+    setGuideIdx(0);
+    setScanProgress(0);
+    setFaceError(errorMsg);
+  };
+
   // ─── Lock sequence ─────────────────────────────────────────────────────────
 
   const startLockSequence = () => {
-    // Progress: 0 → 100 over LOCK_DURATION_MS
     const tickMs = 80;
     const increment = (tickMs / LOCK_DURATION_MS) * 100;
-
     let pct = 0;
+
     progressTimerRef.current = setInterval(() => {
       pct = Math.min(pct + increment, 100);
       setLockPct(Math.round(pct));
+      setGuideIdx(pct < 45 ? 0 : pct < 80 ? 1 : 2);
 
-      // Cycle guide messages
-      const idx = pct < 30 ? 0 : pct < 75 ? 1 : 2;
-      setGuideIdx(idx);
-
-      // Pulse the oval border as it locks
       if (pct > 40 && pct < 98) {
         ovalOpacity.value = withSequence(
           withTiming(0.6, { duration: 180 }),
@@ -128,7 +171,6 @@ export default function VibeScanCamera({ onDone, onCameraUnavailable }: VibeScan
     setScanProgress(0);
     setAnalyzeMessage(ANALYZE_MESSAGES[0]);
 
-    // Slow progress: 0 → 88% over ~8 s, then jump to 100 when Gemini returns
     let progress = 0;
     progressTimerRef.current = setInterval(() => {
       progress = Math.min(progress + 1.1, 88);
@@ -147,32 +189,36 @@ export default function VibeScanCamera({ onDone, onCameraUnavailable }: VibeScan
         ? await cameraRef.current.takePictureAsync({ quality: 0.85, base64: true })
         : null;
 
-      let result: StressClassification;
-      if (photo?.base64) {
-        result = await analyzeEmotion(photo.base64);
-      } else {
-        result = classifyState(generateMockSnapshot(), sensitivity);
+      if (!photo?.base64) {
+        throw new Error('CAMERA_FAILED');
       }
 
+      const result = await analyzeEmotion(photo.base64);
       clearInterval(progressTimerRef.current!);
       setScanProgress(100);
       setAnalyzeMessage('Analysis complete');
       setTimeout(() => onDone(result), 700);
-    } catch {
+    } catch (e) {
       clearInterval(progressTimerRef.current!);
-      const fallback = classifyState(generateMockSnapshot(), sensitivity);
+      const isNoFace = e instanceof Error && e.message === 'FACE_NOT_DETECTED';
+      const displayMsg = isNoFace ? 'No face detected' : 'Scan failed';
+      const errorMsg = isNoFace
+        ? 'Face not detected — make sure your face fills the oval and the lighting is good, then try again.'
+        : 'Could not complete scan. Check your connection and try again.';
       setScanProgress(100);
-      setTimeout(() => onDone(fallback), 700);
+      setAnalyzeMessage(displayMsg);
+      setTimeout(() => resetToPositioning(errorMsg), 1200);
     }
   };
 
-  // ─── Oval color: grey → amber → yellow → green as lock progresses ──────────
+  // ─── Oval color: purple → amber → yellow → green as lock progresses ─────────
 
-  const ovalBorderColor =
-    lockPct < 30 ? 'rgba(139,92,246,0.7)' :
-    lockPct < 60 ? '#fb923c' :
-    lockPct < 90 ? '#facc15' :
-    '#4ade80';
+  const ovalBorderColor = scanPhase === 'positioning'
+    ? 'rgba(139,92,246,0.55)'
+    : lockPct < 30 ? 'rgba(139,92,246,0.7)'
+    : lockPct < 60 ? '#fb923c'
+    : lockPct < 90 ? '#facc15'
+    : '#4ade80';
 
   // ─── Render: analysis overlay ───────────────────────────────────────────────
 
@@ -202,7 +248,7 @@ export default function VibeScanCamera({ onDone, onCameraUnavailable }: VibeScan
     );
   }
 
-  // ─── Render: locking phase ──────────────────────────────────────────────────
+  // ─── Render: positioning + locking ─────────────────────────────────────────
 
   return (
     <View style={styles.container}>
@@ -215,8 +261,10 @@ export default function VibeScanCamera({ onDone, onCameraUnavailable }: VibeScan
           <View style={[styles.dim, { flex: 1 }]} />
           <View style={{ width: OVAL_W }}>
             <Animated.View style={[styles.oval, { borderColor: ovalBorderColor, borderStyle: 'solid' }, ovalStyle]}>
-              {/* Lock progress bar at oval bottom */}
-              {lockPct > 0 && (
+              {/* Face guide — positioning phase only */}
+              {scanPhase === 'positioning' && <FaceGuide />}
+              {/* Lock progress bar — locking phase only */}
+              {scanPhase === 'locking' && lockPct > 0 && (
                 <View style={styles.lockBarTrack}>
                   <LinearGradient
                     colors={['#4ade80', '#22c55e']}
@@ -232,19 +280,52 @@ export default function VibeScanCamera({ onDone, onCameraUnavailable }: VibeScan
         <View style={[styles.dim, { flex: 1 }]} />
       </View>
 
-      {/* Top instruction */}
+      {/* Top — instructions */}
       <View style={styles.instructions}>
-        <Text style={styles.instrTitle}>{GUIDE_MESSAGES[guideIdx]}</Text>
-        <Text style={styles.instrSub}>Keep your face inside the oval</Text>
+        {scanPhase === 'positioning' ? (
+          <>
+            <Text style={styles.instrTitle}>Position Your Face</Text>
+            {POSITION_STEPS.map((step, i) => (
+              <View key={i} style={styles.stepRow}>
+                <Text style={styles.stepNum}>{i + 1}</Text>
+                <Text style={styles.stepText}>{step}</Text>
+              </View>
+            ))}
+          </>
+        ) : (
+          <>
+            <Text style={styles.instrTitle}>{GUIDE_MESSAGES[guideIdx]}</Text>
+            <Text style={styles.instrSub}>Keep your face inside the oval</Text>
+          </>
+        )}
       </View>
 
-      {/* Status pill */}
-      <View style={styles.statusPill}>
-        <View style={[styles.statusDot, { backgroundColor: lockPct >= 90 ? '#4ade80' : lockPct >= 40 ? '#facc15' : '#a78bfa' }]} />
-        <Text style={styles.statusText}>
-          {lockPct >= 100 ? 'Captured' : lockPct >= 40 ? `Locking… ${lockPct}%` : 'Scanning…'}
-        </Text>
-      </View>
+      {/* Bottom — Start button (positioning) or status pill (locking) */}
+      {scanPhase === 'positioning' ? (
+        <View style={styles.startWrap}>
+          {faceError ? (
+            <Text style={styles.faceErrorText}>{faceError}</Text>
+          ) : null}
+          <TouchableOpacity onPress={startScan} activeOpacity={0.85} style={styles.startBtn}>
+            <LinearGradient
+              colors={['#8b5cf6', '#7c3aed']}
+              start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
+              style={styles.startBtnGradient}
+            >
+              <Text style={styles.startBtnText}>
+                {faceError ? 'Try Again' : 'Start Scan'}
+              </Text>
+            </LinearGradient>
+          </TouchableOpacity>
+        </View>
+      ) : (
+        <View style={styles.statusPill}>
+          <View style={[styles.statusDot, { backgroundColor: lockPct >= 90 ? '#4ade80' : lockPct >= 40 ? '#facc15' : '#a78bfa' }]} />
+          <Text style={styles.statusText}>
+            {lockPct >= 100 ? 'Captured' : lockPct >= 40 ? `Locking… ${lockPct}%` : 'Scanning…'}
+          </Text>
+        </View>
+      )}
     </View>
   );
 }
@@ -267,16 +348,42 @@ function makeStyles(c: ColorScheme) {
 
     instructions: {
       position: 'absolute', top: 28, left: 0, right: 0,
-      alignItems: 'center', paddingHorizontal: 20,
+      alignItems: 'center', paddingHorizontal: 24,
     },
     instrTitle: {
-      color: '#fff', fontSize: 15, fontWeight: '700',
+      color: '#fff', fontSize: 15, fontWeight: '700', marginBottom: 8,
       textShadowColor: 'rgba(0,0,0,0.8)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 4,
     },
     instrSub: {
       color: 'rgba(255,255,255,0.7)', fontSize: 12, marginTop: 4,
       textShadowColor: 'rgba(0,0,0,0.6)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 3,
     },
+    stepRow: {
+      flexDirection: 'row', alignItems: 'flex-start', gap: 8,
+      marginBottom: 5, width: '100%', paddingHorizontal: 8,
+    },
+    stepNum: {
+      color: '#a78bfa', fontSize: 12, fontWeight: '800', width: 16,
+      textShadowColor: 'rgba(0,0,0,0.8)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 3,
+    },
+    stepText: {
+      color: 'rgba(255,255,255,0.85)', fontSize: 12, lineHeight: 17, flex: 1,
+      textShadowColor: 'rgba(0,0,0,0.7)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 3,
+    },
+
+    startWrap: {
+      position: 'absolute', bottom: 28, left: 24, right: 24,
+      alignItems: 'center', gap: 12,
+    },
+    faceErrorText: {
+      color: '#fca5a5', fontSize: 12, textAlign: 'center', lineHeight: 18,
+      textShadowColor: 'rgba(0,0,0,0.8)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 3,
+    },
+    startBtn: { width: '100%', borderRadius: 16, overflow: 'hidden' },
+    startBtnGradient: {
+      paddingVertical: 16, alignItems: 'center', justifyContent: 'center',
+    },
+    startBtnText: { color: '#fff', fontSize: 15, fontWeight: '700' },
 
     statusPill: {
       position: 'absolute', bottom: 24, left: 0, right: 0,

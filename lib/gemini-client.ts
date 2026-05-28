@@ -2,7 +2,7 @@ import { classifyState } from './stress-engine';
 import type { BiometricSnapshot, StressClassification } from './stress-engine';
 
 const API_KEY = process.env.EXPO_PUBLIC_GEMINI_API_KEY ?? '';
-const MODEL = 'gemini-1.5-flash'; // stable free tier: 15 req/min, 1500 req/day
+const MODEL = 'gemini-2.0-flash'; // stable free tier: 15 req/min, 1500 req/day
 const BASE_URL = 'https://generativelanguage.googleapis.com/v1beta/models';
 
 interface ChatMessage {
@@ -39,20 +39,37 @@ function normalizeForGemini(messages: ChatMessage[]) {
 export async function analyzeEmotion(imageBase64: string): Promise<StressClassification> {
   if (!API_KEY) throw new Error('Missing EXPO_PUBLIC_GEMINI_API_KEY');
 
-  const prompt = `You are analyzing a selfie for emotional wellbeing. Study the face carefully — eyes, brow, jaw, mouth tension, overall expression.
+  const prompt = `Look at this image.
 
-Return ONLY valid JSON (no markdown, no explanation):
+STEP 1 — Face presence check (do this first, before anything else):
+If you do NOT see a clear human face (e.g. ceiling, wall, floor, object, back of head, blurry image, no person present, face too small or mostly obscured), return ONLY this exact JSON and nothing else:
+{"faceDetected": false}
+
+STEP 2 — Only if a human face IS clearly visible, return this full JSON:
 {
+  "faceDetected": true,
   "fear": <0.0–1.0, signs of fear/panic: wide eyes, raised brows, open mouth>,
   "tension": <0.0–1.0, stress/worry: furrowed brow, clenched jaw, tight lips>,
   "flatAffect": <0.0–1.0, emotional flatness: blank stare, downturned mouth, low energy>,
   "relaxed": <0.0–1.0, calm/ease: soft eyes, relaxed jaw, natural or happy expression>,
-  "confidence": <0.0–1.0, how confident you are given face visibility and lighting>,
+  "confidence": <0.0–1.0, how confident you are in your analysis given lighting and face visibility>,
   "wellnessScore": <integer 0–100, overall emotional wellness>,
-  "insight": <one warm, human sentence about what you notice in this expression>
+  "insight": <one warm sentence about what you notice in this expression>
 }
 
-Calibrate carefully: a genuine smile → relaxed 0.8–1.0, fear/tension near 0. A worried look → tension 0.4–0.7. A sad face → flatAffect 0.5–0.8, relaxed near 0. A neutral face is in the middle range.`;
+Emotion calibration (STEP 2 only):
+- Genuine smile → relaxed 0.8–1.0, fear/tension near 0
+- Calm neutral → relaxed 0.5–0.7, tension 0.1–0.2
+- Tired or flat → flatAffect 0.4–0.6, relaxed 0.2–0.4
+- Worried/tense → tension 0.35–0.6, fear 0.1–0.3
+- Fearful/panicked → fear 0.6–1.0, tension 0.5–0.8
+
+wellnessScore (use the full 0–100 range):
+- 85–100: relaxed, soft expression
+- 68–84: calm neutral
+- 52–67: mildly tired or slightly tense
+- 35–51: clearly anxious or stressed
+- 0–34: acute distress or panic`;
 
   const body = {
     contents: [{
@@ -78,9 +95,32 @@ Calibrate carefully: a genuine smile → relaxed 0.8–1.0, fear/tension near 0.
   const json = await res.json();
   const text: string = json.candidates?.[0]?.content?.parts?.[0]?.text ?? '';
   const clean = text.replace(/```(?:json)?\n?/g, '').trim();
-  const parsed = JSON.parse(clean);
+
+  // If Gemini can't see a face it often returns plain text instead of JSON.
+  // A SyntaxError here means no valid face response — treat as no face detected.
+  let parsed: Record<string, unknown>;
+  try {
+    parsed = JSON.parse(clean);
+  } catch {
+    throw new Error('FACE_NOT_DETECTED');
+  }
 
   const clamp = (v: unknown) => Math.max(0, Math.min(1, typeof v === 'number' ? v : 0));
+
+  // Guard 1: explicit field — !truthy catches false/null/undefined/missing
+  // Guard 2: confidence threshold — Gemini reports low confidence when it can't see a face
+  if (!parsed.faceDetected || clamp(parsed.confidence) < 0.2) {
+    throw new Error('FACE_NOT_DETECTED');
+  }
+
+  // Guard 3: emotion-sum heuristic — a real face always produces at least some signal.
+  // When all scores are near zero (ceiling, wall, object) Gemini may still hallucinate
+  // faceDetected:true, but the emotion values expose the truth.
+  const emotionSum = clamp(parsed.fear) + clamp(parsed.tension)
+    + clamp(parsed.flatAffect) + clamp(parsed.relaxed);
+  if (emotionSum < 0.25) {
+    throw new Error('FACE_NOT_DETECTED');
+  }
 
   const snapshot: BiometricSnapshot = {
     fear: clamp(parsed.fear),
@@ -90,12 +130,13 @@ Calibrate carefully: a genuine smile → relaxed 0.8–1.0, fear/tension near 0.
     confidence: clamp(parsed.confidence),
   };
 
-  const base = classifyState(snapshot, 3);
+  const geminiWellness = typeof parsed.wellnessScore === 'number'
+    ? Math.max(0, Math.min(100, Math.round(parsed.wellnessScore)))
+    : undefined;
+
+  const base = classifyState(snapshot, 3, geminiWellness);
   return {
     ...base,
-    wellnessPercentage: typeof parsed.wellnessScore === 'number'
-      ? Math.max(0, Math.min(100, Math.round(parsed.wellnessScore)))
-      : base.wellnessPercentage,
     description: typeof parsed.insight === 'string' && parsed.insight.length > 5
       ? parsed.insight
       : base.description,

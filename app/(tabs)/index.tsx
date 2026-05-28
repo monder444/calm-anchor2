@@ -330,15 +330,8 @@ export default function HomeScreen() {
             </View>
           </View>
 
-          {/* Header right: crisis button + settings */}
+          {/* Header right: settings */}
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <TouchableOpacity
-              onPress={() => router.push('/shield' as any)}
-              activeOpacity={0.8}
-              style={styles.crisisBtn}
-            >
-              <Shield size={17} color="#f59e0b" />
-            </TouchableOpacity>
             <TouchableOpacity onPress={() => router.push('/(tabs)/settings')} style={styles.settingsBtn}>
               <Settings size={20} color={c.mutedForeground} />
             </TouchableOpacity>
@@ -444,12 +437,6 @@ function makeStyles(c: ColorScheme) {
     greeting: { fontSize: 11, color: c.mutedForeground, fontWeight: '500', letterSpacing: 0.3 },
     name: { fontSize: 22, fontWeight: '700', color: c.foreground, fontFamily: 'PlayfairDisplay_700Bold' },
 
-    crisisBtn: {
-      width: 40, height: 40, borderRadius: 14,
-      backgroundColor: 'rgba(245,158,11,0.1)',
-      borderWidth: 1, borderColor: 'rgba(245,158,11,0.3)',
-      alignItems: 'center', justifyContent: 'center',
-    },
     settingsBtn: {
       width: 40, height: 40, borderRadius: 14,
       backgroundColor: 'rgba(255,255,255,0.06)',

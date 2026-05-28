@@ -40,6 +40,8 @@ export interface AppState {
 }
 
 interface AppStateContextValue extends AppState {
+  stateLoaded: boolean;
+  resetUserState: () => void;
   setOnboarded: (v: boolean) => void;
   setTheme: (v: 'dark' | 'light') => void;
   setSensitivity: (v: 1 | 2 | 3 | 4 | 5) => void;
@@ -142,6 +144,8 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   if (!loaded) {
     const loadingValue: AppStateContextValue = {
       ...defaultState,
+      stateLoaded: false,
+      resetUserState: () => {},
       setOnboarded: () => {},
       setTheme: () => {},
       setSensitivity: () => {},
@@ -177,6 +181,18 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
 
   const value: AppStateContextValue = {
     ...state,
+    stateLoaded: true,
+    resetUserState: () => persist({
+      onboarded: false,
+      firstName: '',
+      profilePhotoUri: '',
+      concern: '',
+      goals: [],
+      completedWins: [],
+      plantGrowth: 0,
+      vibeScanUsage: { count: 0, date: '' },
+      therapistMsgUsage: { count: 0, date: '' },
+    }),
     setOnboarded: (v) => persist({ onboarded: v }),
     setTheme: (v) => {
       setColorScheme(v);

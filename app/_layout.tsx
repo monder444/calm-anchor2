@@ -23,14 +23,21 @@ SplashScreen.preventAutoHideAsync();
 
 function NavigationGuard() {
   const { session, loading: authLoading } = useAuth();
-  const { onboarded, pinEnabled, biometricEnabled, sessionUnlocked } = useAppState();
+  const { onboarded, stateLoaded, firstName, setFirstName, pinEnabled, biometricEnabled, sessionUnlocked } = useAppState();
   const router = useRouter();
   const segments = useSegments();
   const navigationState = useRootNavigationState();
 
   useEffect(() => {
+    if (!stateLoaded || !session) return;
+    const metaName = session.user.user_metadata?.full_name as string | undefined;
+    if (metaName && !firstName) setFirstName(metaName);
+  }, [session, stateLoaded]);
+
+  useEffect(() => {
     if (!navigationState?.key) return; // navigation not ready yet
     if (authLoading) return;
+    if (!stateLoaded) return; // wait for AsyncStorage to finish loading
 
     const inAuth = segments[0] === '(auth)';
     const inOnboarding = segments[0] === 'onboarding';
@@ -46,7 +53,7 @@ function NavigationGuard() {
     } else if (session && onboarded && !needsLock && (inAuth || inOnboarding || inLock)) {
       router.replace('/(tabs)');
     }
-  }, [navigationState?.key, session, authLoading, onboarded, pinEnabled, biometricEnabled, sessionUnlocked, segments]);
+  }, [navigationState?.key, session, authLoading, stateLoaded, onboarded, pinEnabled, biometricEnabled, sessionUnlocked, segments]);
 
   return null;
 }

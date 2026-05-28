@@ -12,12 +12,14 @@ import { useColors } from '../../hooks/use-colors';
 import type { ColorScheme } from '../../theme/colors';
 import { AmbientOrbs } from '../../components/ui/AmbientOrbs';
 import { useAuth } from '../../hooks/use-auth';
+import { useAppState } from '../../lib/app-state';
 
 type Mode = 'login' | 'signup' | 'forgot';
 
 export default function AuthScreen() {
   const router = useRouter();
   const { signIn, signUp, resetPassword } = useAuth();
+  const { resetUserState } = useAppState();
   const c = useColors();
   const styles = useMemo(() => makeStyles(c), [c]);
 
@@ -50,6 +52,7 @@ export default function AuthScreen() {
     if (mode === 'signup') {
       const { error } = await signUp(email.trim(), password, displayName.trim());
       if (error) { setSubmitting(false); Alert.alert('Sign Up Failed', error); return; }
+      resetUserState();
       const { error: signInError } = await signIn(email.trim(), password);
       setSubmitting(false);
       if (signInError) Alert.alert('Sign In Failed', signInError);

@@ -180,14 +180,24 @@ export default function VibeScanScreen() {
               </TouchableOpacity>
             )}
             {result.state === 'anxiety' && (
-              <TouchableOpacity onPress={() => router.push('/shield' as any)} style={styles.primaryBtn}>
-                <Text style={styles.primaryBtnText}>Box Breathing</Text>
-              </TouchableOpacity>
+              <>
+                <TouchableOpacity onPress={() => router.push('/(tabs)/tools' as any)} style={styles.primaryBtn}>
+                  <Text style={styles.primaryBtnText}>Box Breathing</Text>
+                </TouchableOpacity>
+                <TouchableOpacity onPress={() => router.push('/(tabs)/therapist' as any)} style={styles.secondaryBtn}>
+                  <Text style={styles.secondaryBtnText}>Talk to Therapist</Text>
+                </TouchableOpacity>
+              </>
             )}
             {result.state === 'depression' && (
-              <TouchableOpacity onPress={() => router.push('/(tabs)/anchor' as any)} style={styles.primaryBtn}>
-                <Text style={styles.primaryBtnText}>Try a 1% Win</Text>
-              </TouchableOpacity>
+              <>
+                <TouchableOpacity onPress={() => router.push('/meditations' as any)} style={styles.primaryBtn}>
+                  <Text style={styles.primaryBtnText}>Try a Meditation</Text>
+                </TouchableOpacity>
+                <TouchableOpacity onPress={() => router.push('/(tabs)/anchor' as any)} style={styles.secondaryBtn}>
+                  <Text style={styles.secondaryBtnText}>1% Win</Text>
+                </TouchableOpacity>
+              </>
             )}
             {result.state === 'baseline' && (
               <TouchableOpacity onPress={() => router.replace('/(tabs)' as any)} style={styles.primaryBtn}>
@@ -285,6 +295,12 @@ function makeStyles(c: ColorScheme) {
       alignItems: 'center', justifyContent: 'center', marginBottom: 10,
     },
     primaryBtnText: { color: '#fff', fontSize: 15, fontWeight: '600' },
+    secondaryBtn: {
+      width: '100%', height: 46, borderRadius: 16,
+      borderWidth: 1, borderColor: c.border,
+      alignItems: 'center', justifyContent: 'center', marginBottom: 10,
+    },
+    secondaryBtnText: { color: c.mutedForeground, fontSize: 14, fontWeight: '600' },
     scanAgainBtn: { paddingVertical: 10 },
     scanAgainText: { fontSize: 14, color: c.mutedForeground, fontWeight: '500' },
   });
